@@ -1,0 +1,26 @@
+name: Clean up previews
+# Deletes preview environments after their time is over. Argo CD then removes them from the cluster.
+on:
+  schedule:
+    - cron: '0 4 * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  clean-up:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: |
+          names=$(node scripts/expired.mjs --delete | paste -sd ' ')
+          [ -z "$names" ] && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Remove expired previews: $names"
+          git push

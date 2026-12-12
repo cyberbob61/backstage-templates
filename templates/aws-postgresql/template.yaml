@@ -1,0 +1,110 @@
+apiVersion: scaffolder.backstage.io/v1beta3
+kind: Template
+metadata:
+  name: aws-postgresql
+  title: PostgreSQL database
+  description: A managed database with encryption, backups and a password in Secrets Manager
+  tags: [aws, postgres]
+spec:
+  owner: group:default/platform
+  type: aws
+  parameters:
+    - title: PostgreSQL database
+      required: [name, description, environment]
+      properties:
+        name:
+          title: Name
+          type: string
+          description: Name of the database. Small letters, digits and hyphens
+          pattern: ^[a-z][a-z0-9]*(-[a-z0-9]+)*$
+          minLength: 2
+          maxLength: 30
+          ui:placeholder: orders
+          ui:autofocus: true
+        description:
+          title: What is it for
+          type: string
+          maxLength: 200
+          pattern: ^[^\\\r\n]+$
+        environment:
+          title: Environment
+          type: string
+          enum: [dev, prod]
+          enumNames: [Development, Production]
+          default: dev
+        size:
+          title: Size
+          type: string
+          enum: [small, medium, large]
+          enumNames: ['Small: 2 vCPU, 1 GB of memory', 'Medium: 2 vCPU, 4 GB of memory', 'Large: 2 vCPU without bursting, 8 GB of memory']
+          default: small
+          description: The disk grows by itself. A standby copy is added in production
+        version:
+          title: PostgreSQL version
+          type: string
+          enum: ['18', '17']
+          default: '18'
+    - title: Owner
+      required: [owner]
+      properties:
+        owner:
+          title: Owner
+          type: string
+          description: The team that answers for it
+          ui:field: OwnerPicker
+          ui:options:
+            catalogFilter:
+              kind: Group
+        component:
+          title: Which service uses it
+          type: string
+          description: Optional, shows the connection in the catalog
+          ui:field: EntityPicker
+          ui:options:
+            catalogFilter:
+              kind: Component
+  steps:
+    - id: files
+      name: Prepare the Terraform file
+      action: fetch:template
+      input:
+        url: ./files
+        values:
+          name: ${{ parameters.name }}
+          description: ${{ parameters.description }}
+          environment: ${{ parameters.environment }}
+          owner: ${{ parameters.owner | parseEntityRef | pick('name') }}
+          ownerRef: ${{ parameters.owner }}
+          component: ${{ parameters.component }}
+          size: ${{ parameters.size }}
+          version: "${{ parameters.version }}"
+    # Without scaffolder.defaultEnvironment.parameters.infraRepo in the config the run only shows the files.
+    - id: show
+      name: Show the files
+      if: ${{ not environment.parameters.infraRepo }}
+      action: debug:log
+      input:
+        message: No infrastructure repository is set, these files would go into a pull request
+        listWorkspace: with-contents
+    - id: pull-request
+      name: Open a pull request
+      if: ${{ environment.parameters.infraRepo }}
+      action: publish:github:pull-request
+      input:
+        repoUrl: ${{ environment.parameters.infraRepo }}
+        branchName: portal/postgres-${{ parameters.environment }}-${{ parameters.name }}
+        title: Add PostgreSQL database ${{ parameters.name }} to ${{ parameters.environment }}
+        description: |
+          ${{ parameters.description }}
+
+          Requested by ${{ user.ref }} in the developer portal.
+  output:
+    links:
+      - title: Pull request
+        if: ${{ environment.parameters.infraRepo }}
+        url: ${{ steps['pull-request'].output.remoteUrl }}
+    text:
+      - title: What is next
+        content: |
+          After the merge Terraform creates the database, it takes about 10 minutes.
+          The address is in the Terraform output. The user name and the password are in AWS Secrets Manager, nobody has to send them.

@@ -1,0 +1,53 @@
+name: Check
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  files:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: node scripts/check.mjs
+      - name: Kubernetes manifests
+        run: >-
+          docker run --rm -v "$PWD:/w" -w /w ghcr.io/yannh/kubeconform:v0.8.0
+          -strict -summary kubernetes
+
+  terraform:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        environment: [dev, prod]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: hashicorp/setup-terraform@v4
+      - run: terraform fmt -check -recursive
+      - run: terraform init -backend=false && terraform validate
+        working-directory: aws/${{ matrix.environment }}
+
+  # Shows what will change in AWS. Runs when the variable AWS_PLAN_ROLE holds the ARN of a read-only role.
+  plan:
+    if: github.event_name == 'pull_request' && vars.AWS_PLAN_ROLE != '' && github.event.pull_request.head.repo.full_name == github.repository
+    needs: terraform
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    strategy:
+      matrix:
+        environment: [dev, prod]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: hashicorp/setup-terraform@v4
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ vars.AWS_PLAN_ROLE }}
+          aws-region: eu-central-1
+      - run: terraform init && terraform plan -lock=false
+        working-directory: aws/${{ matrix.environment }}

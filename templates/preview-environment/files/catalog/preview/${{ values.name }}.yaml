@@ -1,0 +1,19 @@
+apiVersion: backstage.io/v1alpha1
+kind: Resource
+metadata:
+  name: preview-${{ values.name }}
+  title: ${{ values.name }} (preview)
+  description: ${{ values.description | dump }}
+  tags: [kubernetes, preview]
+spec:
+  type: preview-environment
+  owner: ${{ values.ownerRef }}
+  environment: preview
+  {%- if values.component %}
+  dependencyOf:
+    - ${{ values.component }}
+  {%- endif %}
+  files:
+    - kubernetes/preview/${{ values.name }}/namespace.yaml
+    - kubernetes/preview/${{ values.name }}/app.yaml
+    - catalog/preview/${{ values.name }}.yaml

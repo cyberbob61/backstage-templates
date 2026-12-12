@@ -1,0 +1,18 @@
+apiVersion: backstage.io/v1alpha1
+kind: Resource
+metadata:
+  name: s3-${{ values.environment }}-${{ values.name }}
+  title: ${{ values.name }} (S3 bucket, ${{ values.environment }})
+  description: ${{ values.description | dump }}
+  tags: [aws, s3, ${{ values.environment }}]
+spec:
+  type: s3-bucket
+  owner: ${{ values.ownerRef }}
+  environment: ${{ values.environment }}
+  {%- if values.component %}
+  dependencyOf:
+    - ${{ values.component }}
+  {%- endif %}
+  files:
+    - aws/${{ values.environment }}/s3-${{ values.name }}.tf
+    - catalog/${{ values.environment }}/s3-${{ values.name }}.yaml

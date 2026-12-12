@@ -1,0 +1,137 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ${{ values.name }}
+  namespace: ${{ values.namespace }}
+  labels: &labels
+    app.kubernetes.io/name: ${{ values.name }}
+    platform/owner: ${{ values.owner }}
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: ${{ values.name }}
+  template:
+    metadata:
+      labels: *labels
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: ${{ values.name }}
+      containers:
+        - name: app
+          image: ${{ values.image | dump }}
+          ports:
+            - name: http
+              containerPort: ${{ values.port }}
+          env:
+            - name: PORT
+              value: "${{ values.port }}"
+          resources:
+            requests:
+              cpu: ${{ { small: "100m", medium: "250m", large: "1" }[values.size] | dump }}
+              memory: &memory ${{ { small: "128Mi", medium: "512Mi", large: "1Gi" }[values.size] }}
+            limits:
+              memory: *memory
+          readinessProbe:
+            httpGet:
+              path: ${{ values.healthPath | dump }}
+              port: http
+          livenessProbe:
+            httpGet:
+              path: ${{ values.healthPath | dump }}
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ${{ values.name }}
+  namespace: ${{ values.namespace }}
+spec:
+  selector:
+    app.kubernetes.io/name: ${{ values.name }}
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: ${{ values.name }}
+  namespace: ${{ values.namespace }}
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: ${{ values.name }}
+  minReplicas: ${{ 2 if values.environment == "prod" else 1 }}
+  maxReplicas: ${{ values.maxReplicas }}
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 70
+{%- if values.environment == "prod" %}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: ${{ values.name }}
+  namespace: ${{ values.namespace }}
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: ${{ values.name }}
+{%- endif %}
+{%- if values.public %}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: ${{ values.name }}
+  namespace: ${{ values.namespace }}
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt
+spec:
+  rules:
+    - host: ${{ values.name }}.${{ values.namespace }}.${{ values.domain }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: ${{ values.name }}
+                port:
+                  name: http
+  tls:
+    - hosts: [${{ values.name }}.${{ values.namespace }}.${{ values.domain }}]
+      secretName: ${{ values.name }}-tls
+{%- endif %}

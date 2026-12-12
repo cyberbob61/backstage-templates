@@ -1,0 +1,138 @@
+apiVersion: scaffolder.backstage.io/v1beta3
+kind: Template
+metadata:
+  name: deploy-application
+  title: Deploy an application
+  description: Runs a container in Kubernetes with autoscaling, health checks and an address
+  tags: [kubernetes, deploy]
+spec:
+  owner: group:default/platform
+  type: kubernetes
+  parameters:
+    - title: Application
+      required: [name, namespace, image, port, healthPath]
+      properties:
+        name:
+          title: Name
+          type: string
+          description: Name of the application in the cluster. Small letters, digits and hyphens
+          pattern: ^[a-z][a-z0-9]*(-[a-z0-9]+)*$
+          minLength: 2
+          maxLength: 30
+          ui:placeholder: orders-api
+          ui:autofocus: true
+        namespace:
+          title: Where to run
+          type: string
+          description: A namespace from the catalog, it also defines the environment
+          ui:field: EntityPicker
+          ui:options:
+            allowArbitraryValues: false
+            catalogFilter:
+              kind: Resource
+              spec.type: kubernetes-namespace
+        image:
+          title: Container image
+          type: string
+          description: With a tag, for example ghcr.io/acme/orders:1.4.0
+          pattern: ^[a-z0-9][a-z0-9._/:-]*(:[A-Za-z0-9._-]+|@sha256:[a-f0-9]{64})$
+        port:
+          title: Port
+          type: integer
+          description: The app also gets it in the PORT variable
+          default: 8080
+          minimum: 1024
+          maximum: 65535
+        healthPath:
+          title: Health check address
+          type: string
+          description: Must answer with code 200 when the app is ready
+          default: /healthz
+          pattern: ^/[A-Za-z0-9/_.-]*$
+    - title: Size and access
+      required: [size, maxReplicas]
+      properties:
+        size:
+          title: Size of one copy
+          type: string
+          enum: [small, medium, large]
+          enumNames: ['Small: 0.1 CPU, 128 MB of memory', 'Medium: 0.25 CPU, 512 MB of memory', 'Large: 1 CPU, 1 GB of memory']
+          default: small
+        maxReplicas:
+          title: Most copies under load
+          type: integer
+          description: Starts with 1 in development and 2 in production
+          default: 3
+          minimum: 2
+          maximum: 20
+        public:
+          title: Give it an address with HTTPS
+          type: boolean
+          default: false
+          description: Otherwise only apps from the same namespace can reach it
+        component:
+          title: Which service is it
+          type: string
+          description: Optional, links the deployment to the service in the catalog
+          ui:field: EntityPicker
+          ui:options:
+            catalogFilter:
+              kind: Component
+  steps:
+    - id: namespace
+      name: Find the namespace
+      action: catalog:fetch
+      input:
+        entityRef: ${{ parameters.namespace }}
+    - id: files
+      name: Prepare the manifests
+      action: fetch:template
+      input:
+        url: ./files
+        values:
+          name: ${{ parameters.name }}
+          description: Runs ${{ parameters.image }}
+          namespace: ${{ steps.namespace.output.entity.spec.namespace }}
+          directory: ${{ steps.namespace.output.entity.spec.directory }}
+          environment: ${{ steps.namespace.output.entity.spec.environment }}
+          owner: "${{ steps.namespace.output.entity.spec.owner | parseEntityRef({ defaultKind: 'group' }) | pick('name') }}"
+          ownerRef: ${{ steps.namespace.output.entity.spec.owner }}
+          image: ${{ parameters.image }}
+          port: ${{ parameters.port }}
+          healthPath: ${{ parameters.healthPath }}
+          size: ${{ parameters.size }}
+          maxReplicas: ${{ parameters.maxReplicas }}
+          public: ${{ parameters.public }}
+          domain: ${{ environment.parameters.domain or 'example.com' }}
+          component: ${{ parameters.component }}
+    # Without scaffolder.defaultEnvironment.parameters.infraRepo in the config the run only shows the files.
+    - id: show
+      name: Show the files
+      if: ${{ not environment.parameters.infraRepo }}
+      action: debug:log
+      input:
+        message: No infrastructure repository is set, these files would go into a pull request
+        listWorkspace: with-contents
+    - id: pull-request
+      name: Open a pull request
+      if: ${{ environment.parameters.infraRepo }}
+      action: publish:github:pull-request
+      input:
+        repoUrl: ${{ environment.parameters.infraRepo }}
+        branchName: portal/app-${{ steps.namespace.output.entity.spec.namespace }}-${{ parameters.name }}
+        title: Deploy ${{ parameters.name }} to ${{ steps.namespace.output.entity.spec.namespace }}
+        description: |
+          Image: `${{ parameters.image }}`
+
+          Requested by ${{ user.ref }} in the developer portal.
+  output:
+    links:
+      - title: Pull request
+        if: ${{ environment.parameters.infraRepo }}
+        url: ${{ steps['pull-request'].output.remoteUrl }}
+    text:
+      - title: What is next
+        content: |
+          After the merge Argo CD starts the application in ${{ steps.namespace.output.entity.spec.namespace }}.
+          To release a new version, change the image in the same file.
+          The container runs without root rights and can write only to /tmp.

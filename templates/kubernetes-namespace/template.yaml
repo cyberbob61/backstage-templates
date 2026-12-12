@@ -1,0 +1,95 @@
+apiVersion: scaffolder.backstage.io/v1beta3
+kind: Template
+metadata:
+  name: kubernetes-namespace
+  title: Kubernetes namespace
+  description: A place in the cluster for your apps, with limits, network rules and access for the team
+  tags: [kubernetes]
+spec:
+  owner: group:default/platform
+  type: kubernetes
+  parameters:
+    - title: Namespace
+      required: [name, description, environment, size]
+      properties:
+        name:
+          title: Name
+          type: string
+          description: A team or a product. The environment is added to the name. Small letters, digits and hyphens
+          pattern: ^[a-z][a-z0-9]*(-[a-z0-9]+)*$
+          minLength: 2
+          maxLength: 30
+          ui:placeholder: payments
+          ui:autofocus: true
+        description:
+          title: What is it for
+          type: string
+          maxLength: 200
+          pattern: ^[^\\\r\n]+$
+        environment:
+          title: Environment
+          type: string
+          enum: [dev, prod]
+          enumNames: [Development, Production]
+          default: dev
+        size:
+          title: How much it may use
+          type: string
+          enum: [small, medium, large]
+          enumNames: ['Small: 2 CPU, 4 GB of memory, 20 pods', 'Medium: 8 CPU, 16 GB of memory, 50 pods', 'Large: 32 CPU, 64 GB of memory, 150 pods']
+          default: small
+    - title: Owner
+      required: [owner]
+      properties:
+        owner:
+          title: Owner
+          type: string
+          description: The team that answers for it
+          ui:field: OwnerPicker
+          ui:options:
+            catalogFilter:
+              kind: Group
+  steps:
+    - id: files
+      name: Prepare the manifests
+      action: fetch:template
+      input:
+        url: ./files
+        values:
+          name: ${{ parameters.name }}
+          description: ${{ parameters.description }}
+          environment: ${{ parameters.environment }}
+          size: ${{ parameters.size }}
+          owner: ${{ parameters.owner | parseEntityRef | pick('name') }}
+          ownerRef: ${{ parameters.owner }}
+    # Without scaffolder.defaultEnvironment.parameters.infraRepo in the config the run only shows the files.
+    - id: show
+      name: Show the files
+      if: ${{ not environment.parameters.infraRepo }}
+      action: debug:log
+      input:
+        message: No infrastructure repository is set, these files would go into a pull request
+        listWorkspace: with-contents
+    - id: pull-request
+      name: Open a pull request
+      if: ${{ environment.parameters.infraRepo }}
+      action: publish:github:pull-request
+      input:
+        repoUrl: ${{ environment.parameters.infraRepo }}
+        branchName: portal/namespace-${{ parameters.environment }}-${{ parameters.name }}
+        title: Add namespace ${{ parameters.name }}-${{ parameters.environment }}
+        description: |
+          ${{ parameters.description }}
+
+          Requested by ${{ user.ref }} in the developer portal.
+  output:
+    links:
+      - title: Pull request
+        if: ${{ environment.parameters.infraRepo }}
+        url: ${{ steps['pull-request'].output.remoteUrl }}
+    text:
+      - title: What is next
+        content: |
+          After the merge the namespace ${{ parameters.name }}-${{ parameters.environment }} appears in the cluster and in the catalog.
+          Then use the template "Deploy an application" to start something in it.
+          In production the team can look but not change by hand: changes go through pull requests.

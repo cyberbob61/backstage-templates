@@ -1,0 +1,34 @@
+name: Apply
+# Creates the resources in AWS after a merge. Argo CD takes care of kubernetes/ by itself.
+# Runs when the variable AWS_APPLY_ROLE holds the ARN of a role. Set it per GitHub environment,
+# and add required reviewers to the environment "prod" to approve every change there.
+on:
+  push:
+    branches: [main]
+    paths: ['aws/**', 'modules/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+  id-token: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        environment: [dev, prod]
+    environment: ${{ matrix.environment }}
+    concurrency: apply-${{ matrix.environment }}
+    steps:
+      - uses: actions/checkout@v7
+        if: vars.AWS_APPLY_ROLE != ''
+      - uses: hashicorp/setup-terraform@v4
+        if: vars.AWS_APPLY_ROLE != ''
+      - uses: aws-actions/configure-aws-credentials@v6
+        if: vars.AWS_APPLY_ROLE != ''
+        with:
+          role-to-assume: ${{ vars.AWS_APPLY_ROLE }}
+          aws-region: eu-central-1
+      - run: terraform init && terraform apply -auto-approve
+        if: vars.AWS_APPLY_ROLE != ''
+        working-directory: aws/${{ matrix.environment }}

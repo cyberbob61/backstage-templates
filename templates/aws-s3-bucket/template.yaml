@@ -1,0 +1,109 @@
+apiVersion: scaffolder.backstage.io/v1beta3
+kind: Template
+metadata:
+  name: aws-s3-bucket
+  title: S3 bucket
+  description: Private storage for files, encrypted and with a history of changes
+  tags: [aws, s3]
+spec:
+  owner: group:default/platform
+  type: aws
+  parameters:
+    - title: S3 bucket
+      required: [name, description, environment]
+      properties:
+        name:
+          title: Name
+          type: string
+          description: Short name of the bucket. The company and the environment are added to it. Small letters, digits and hyphens
+          pattern: ^[a-z][a-z0-9]*(-[a-z0-9]+)*$
+          minLength: 2
+          maxLength: 30
+          ui:placeholder: order-files
+          ui:autofocus: true
+        description:
+          title: What is it for
+          type: string
+          maxLength: 200
+          pattern: ^[^\\\r\n]+$
+        environment:
+          title: Environment
+          type: string
+          enum: [dev, prod]
+          enumNames: [Development, Production]
+          default: dev
+        versioning:
+          title: Keep old versions for 30 days
+          type: boolean
+          default: true
+          description: Brings back files that were changed or deleted by mistake
+        expireDays:
+          title: Delete files automatically
+          type: integer
+          enum: [0, 7, 30, 90, 365]
+          enumNames: [Never, After a week, After 30 days, After 90 days, After a year]
+          default: 0
+    - title: Owner
+      required: [owner]
+      properties:
+        owner:
+          title: Owner
+          type: string
+          description: The team that answers for it
+          ui:field: OwnerPicker
+          ui:options:
+            catalogFilter:
+              kind: Group
+        component:
+          title: Which service uses it
+          type: string
+          description: Optional, shows the connection in the catalog
+          ui:field: EntityPicker
+          ui:options:
+            catalogFilter:
+              kind: Component
+  steps:
+    - id: files
+      name: Prepare the Terraform file
+      action: fetch:template
+      input:
+        url: ./files
+        values:
+          name: ${{ parameters.name }}
+          description: ${{ parameters.description }}
+          environment: ${{ parameters.environment }}
+          owner: ${{ parameters.owner | parseEntityRef | pick('name') }}
+          ownerRef: ${{ parameters.owner }}
+          component: ${{ parameters.component }}
+          versioning: ${{ parameters.versioning }}
+          expireDays: ${{ parameters.expireDays }}
+    # Without scaffolder.defaultEnvironment.parameters.infraRepo in the config the run only shows the files.
+    - id: show
+      name: Show the files
+      if: ${{ not environment.parameters.infraRepo }}
+      action: debug:log
+      input:
+        message: No infrastructure repository is set, these files would go into a pull request
+        listWorkspace: with-contents
+    - id: pull-request
+      name: Open a pull request
+      if: ${{ environment.parameters.infraRepo }}
+      action: publish:github:pull-request
+      input:
+        repoUrl: ${{ environment.parameters.infraRepo }}
+        branchName: portal/s3-${{ parameters.environment }}-${{ parameters.name }}
+        title: Add S3 bucket ${{ parameters.name }} to ${{ parameters.environment }}
+        description: |
+          ${{ parameters.description }}
+
+          Requested by ${{ user.ref }} in the developer portal.
+  output:
+    links:
+      - title: Pull request
+        if: ${{ environment.parameters.infraRepo }}
+        url: ${{ steps['pull-request'].output.remoteUrl }}
+    text:
+      - title: What is next
+        content: |
+          After the merge Terraform creates the bucket and it appears in the catalog.
+          It is private: give your service access through its IAM role.

@@ -1,0 +1,31 @@
+name: Auto-merge
+# Merges simple requests from the portal after the checks pass. Off until the variable PORTAL_USER holds the GitHub
+# login the portal uses. Also needs "Allow auto-merge" and required checks in the repository settings, and the secret
+# MERGE_TOKEN: a merge made with the built-in token would not start the Apply workflow.
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened]
+permissions:
+  contents: read
+jobs:
+  auto-merge:
+    if: vars.PORTAL_USER != '' && github.event.pull_request.user.login == vars.PORTAL_USER && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.MERGE_TOKEN }}
+      URL: ${{ github.event.pull_request.html_url }}
+      BASE: ${{ github.event.pull_request.base.sha }}
+      HEAD: ${{ github.event.pull_request.head.sha }}
+    steps:
+      # The base branch on purpose: the script that decides must not come from the request itself.
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          fetch-depth: 0
+      - run: git fetch origin "$HEAD"
+      - run: |
+          if node scripts/review.mjs "$BASE" "$HEAD"; then
+            gh pr merge "$URL" --auto --squash --match-head-commit "$HEAD"
+          else
+            gh pr merge "$URL" --disable-auto || true
+          fi

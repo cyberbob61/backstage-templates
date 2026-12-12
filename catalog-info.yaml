@@ -1,0 +1,16 @@
+# Register this file to add all the templates.
+apiVersion: backstage.io/v1alpha1
+kind: Location
+metadata:
+  name: backstage-templates
+  description: Self-service templates for services, Kubernetes and AWS
+spec:
+  targets:
+    - ./templates/new-service/template.yaml
+    - ./templates/kubernetes-namespace/template.yaml
+    - ./templates/deploy-application/template.yaml
+    - ./templates/preview-environment/template.yaml
+    - ./templates/aws-s3-bucket/template.yaml
+    - ./templates/aws-postgresql/template.yaml
+    - ./templates/aws-sqs-queue/template.yaml
+    - ./templates/remove-resource/template.yaml

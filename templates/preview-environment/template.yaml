@@ -1,0 +1,114 @@
+apiVersion: scaffolder.backstage.io/v1beta3
+kind: Template
+metadata:
+  name: preview-environment
+  title: Preview environment
+  description: A temporary copy of an app with its own address. It deletes itself
+  tags: [kubernetes, temporary]
+spec:
+  owner: group:default/platform
+  type: environment
+  parameters:
+    - title: Preview
+      required: [name, image, port, healthPath, days]
+      properties:
+        name:
+          title: Name
+          type: string
+          description: A task number or a feature. Small letters, digits and hyphens
+          pattern: ^[a-z][a-z0-9]*(-[a-z0-9]+)*$
+          minLength: 2
+          maxLength: 30
+          ui:placeholder: new-checkout
+          ui:autofocus: true
+        image:
+          title: Container image
+          type: string
+          description: With a tag, for example ghcr.io/acme/orders:1.4.0
+          pattern: ^[a-z0-9][a-z0-9._/:-]*(:[A-Za-z0-9._-]+|@sha256:[a-f0-9]{64})$
+        port:
+          title: Port
+          type: integer
+          description: The app also gets it in the PORT variable
+          default: 8080
+          minimum: 1024
+          maximum: 65535
+        healthPath:
+          title: Health check address
+          type: string
+          description: Must answer with code 200 when the app is ready
+          default: /healthz
+          pattern: ^/[A-Za-z0-9/_.-]*$
+        days:
+          title: Delete it after
+          type: integer
+          enum: [1, 3, 7, 14]
+          enumNames: [A day, 3 days, A week, 2 weeks]
+          default: 3
+    - title: Owner
+      required: [owner]
+      properties:
+        owner:
+          title: Owner
+          type: string
+          description: The team that answers for it
+          ui:field: OwnerPicker
+          ui:options:
+            catalogFilter:
+              kind: Group
+        component:
+          title: Which service is it
+          type: string
+          description: Optional, shows the connection in the catalog
+          ui:field: EntityPicker
+          ui:options:
+            catalogFilter:
+              kind: Component
+  steps:
+    - id: files
+      name: Prepare the manifests
+      action: fetch:template
+      input:
+        url: ./files
+        values:
+          name: ${{ parameters.name }}
+          description: Temporary, deleted ${{ parameters.days }} days after it was added
+          owner: ${{ parameters.owner | parseEntityRef | pick('name') }}
+          ownerRef: ${{ parameters.owner }}
+          image: ${{ parameters.image }}
+          port: ${{ parameters.port }}
+          healthPath: ${{ parameters.healthPath }}
+          days: ${{ parameters.days }}
+          domain: ${{ environment.parameters.domain or 'example.com' }}
+          component: ${{ parameters.component }}
+    # Without scaffolder.defaultEnvironment.parameters.infraRepo in the config the run only shows the files.
+    - id: show
+      name: Show the files
+      if: ${{ not environment.parameters.infraRepo }}
+      action: debug:log
+      input:
+        message: No infrastructure repository is set, these files would go into a pull request
+        listWorkspace: with-contents
+    - id: pull-request
+      name: Open a pull request
+      if: ${{ environment.parameters.infraRepo }}
+      action: publish:github:pull-request
+      input:
+        repoUrl: ${{ environment.parameters.infraRepo }}
+        branchName: portal/preview-${{ parameters.name }}
+        title: Add preview ${{ parameters.name }}
+        description: |
+          Image: `${{ parameters.image }}`, deleted after ${{ parameters.days }} days
+
+          Requested by ${{ user.ref }} in the developer portal.
+  output:
+    links:
+      - title: Pull request
+        if: ${{ environment.parameters.infraRepo }}
+        url: ${{ steps['pull-request'].output.remoteUrl }}
+    text:
+      - title: What is next
+        content: |
+          After the merge the preview opens at https://${{ parameters.name }}.preview.${{ environment.parameters.domain or 'example.com' }}
+          It is deleted after ${{ parameters.days }} days, all data in it is lost.
+          To keep it longer, change platform/ttl-days in its file.

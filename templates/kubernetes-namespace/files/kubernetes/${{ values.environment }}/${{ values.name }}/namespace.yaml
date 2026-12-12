@@ -1,0 +1,65 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ${{ values.name }}-${{ values.environment }}
+  labels:
+    platform/owner: ${{ values.owner }}
+    platform/environment: ${{ values.environment }}
+    pod-security.kubernetes.io/enforce: restricted
+---
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: limits
+  namespace: ${{ values.name }}-${{ values.environment }}
+spec:
+  hard:
+    requests.cpu: ${{ { small: "2", medium: "8", large: "32" }[values.size] | dump }}
+    requests.memory: ${{ { small: "4Gi", medium: "16Gi", large: "64Gi" }[values.size] }}
+    limits.memory: ${{ { small: "8Gi", medium: "32Gi", large: "128Gi" }[values.size] }}
+    pods: ${{ { small: "20", medium: "50", large: "150" }[values.size] | dump }}
+---
+# For containers that do not set their own values.
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: defaults
+  namespace: ${{ values.name }}-${{ values.environment }}
+spec:
+  limits:
+    - type: Container
+      defaultRequest:
+        cpu: 50m
+        memory: 64Mi
+      default:
+        memory: 256Mi
+---
+# Only pods of this namespace and the ingress controller may connect.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: incoming
+  namespace: ${{ values.name }}-${{ values.environment }}
+spec:
+  podSelector: {}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector: {}
+        - namespaceSelector:
+            matchLabels:
+              platform/ingress: "true"
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: owner
+  namespace: ${{ values.name }}-${{ values.environment }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: ${{ "view" if values.environment == "prod" else "edit" }}
+subjects:
+  - apiGroup: rbac.authorization.k8s.io
+    kind: Group
+    name: ${{ values.owner }}

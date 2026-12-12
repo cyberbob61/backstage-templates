@@ -1,0 +1,18 @@
+apiVersion: backstage.io/v1alpha1
+kind: Resource
+metadata:
+  name: sqs-${{ values.environment }}-${{ values.name }}
+  title: ${{ values.name }} (SQS queue, ${{ values.environment }})
+  description: ${{ values.description | dump }}
+  tags: [aws, sqs, ${{ values.environment }}]
+spec:
+  type: sqs-queue
+  owner: ${{ values.ownerRef }}
+  environment: ${{ values.environment }}
+  {%- if values.component %}
+  dependencyOf:
+    - ${{ values.component }}
+  {%- endif %}
+  files:
+    - aws/${{ values.environment }}/sqs-${{ values.name }}.tf
+    - catalog/${{ values.environment }}/sqs-${{ values.name }}.yaml

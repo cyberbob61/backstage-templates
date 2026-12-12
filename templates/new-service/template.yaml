@@ -1,0 +1,114 @@
+apiVersion: scaffolder.backstage.io/v1beta3
+kind: Template
+metadata:
+  name: new-service
+  title: New service
+  description: A repository with a working web service, tests, a container image and a page in the catalog
+  tags: [service, node, python]
+spec:
+  owner: group:default/platform
+  type: service
+  parameters:
+    - title: Service
+      required: [name, description, language]
+      properties:
+        name:
+          title: Name
+          type: string
+          description: Also the name of the repository. Small letters, digits and hyphens
+          pattern: ^[a-z][a-z0-9]*(-[a-z0-9]+)*$
+          minLength: 2
+          maxLength: 30
+          ui:placeholder: orders-api
+          ui:autofocus: true
+        description:
+          title: What does it do
+          type: string
+          maxLength: 200
+          pattern: ^[^\\\r\n]+$
+        language:
+          title: Language
+          type: string
+          enum: [node, python]
+          enumNames: [Node.js, Python]
+          default: node
+    - title: Owner
+      required: [owner]
+      properties:
+        owner:
+          title: Owner
+          type: string
+          description: The team that answers for it
+          ui:field: OwnerPicker
+          ui:options:
+            catalogFilter:
+              kind: Group
+        system:
+          title: System
+          type: string
+          description: Optional, the product this service is a part of
+          ui:field: EntityPicker
+          ui:options:
+            catalogFilter:
+              kind: System
+  steps:
+    - id: common
+      name: Prepare the repository
+      action: fetch:template
+      input:
+        url: ./common
+        # The workflow has its own expressions in the same brackets.
+        copyWithoutTemplating: ['.github/workflows/*']
+        values: &values
+          name: ${{ parameters.name }}
+          description: ${{ parameters.description }}
+          language: ${{ parameters.language }}
+          owner: ${{ parameters.owner }}
+          system: ${{ parameters.system }}
+    - id: code
+      name: Add the code
+      action: fetch:template
+      input:
+        url: ./${{ parameters.language }}
+        values: *values
+    # Without scaffolder.defaultEnvironment.parameters.infraRepo in the config the run only shows the files.
+    - id: show
+      name: Show the files
+      if: ${{ not environment.parameters.infraRepo }}
+      action: debug:log
+      input:
+        message: No infrastructure repository is set, these files would go into a new repository
+        listWorkspace: with-contents
+    # The service lives next to the infrastructure repository, in the same organization.
+    - id: publish
+      name: Create the repository
+      if: ${{ environment.parameters.infraRepo }}
+      action: publish:github
+      input:
+        repoUrl: ${{ (environment.parameters.infraRepo | parseRepoUrl).host }}?owner=${{ (environment.parameters.infraRepo | parseRepoUrl).owner }}&repo=${{ parameters.name }}
+        description: ${{ parameters.description }}
+        defaultBranch: main
+        repoVisibility: private
+        deleteBranchOnMerge: true
+        gitCommitMessage: Create the service from a template
+    - id: register
+      name: Add it to the catalog
+      if: ${{ environment.parameters.infraRepo }}
+      action: catalog:register
+      input:
+        repoContentsUrl: ${{ steps.publish.output.repoContentsUrl }}
+        catalogInfoPath: /catalog-info.yaml
+  output:
+    links:
+      - title: Repository
+        if: ${{ environment.parameters.infraRepo }}
+        url: ${{ steps.publish.output.remoteUrl }}
+      - title: Open in catalog
+        if: ${{ environment.parameters.infraRepo }}
+        icon: catalog
+        entityRef: ${{ steps.register.output.entityRef }}
+    text:
+      - title: What is next
+        content: |
+          GitHub Actions tests the code and builds the image `ghcr.io/<organization>/${{ parameters.name }}`.
+          When the image is ready, start it with the template "Deploy an application".

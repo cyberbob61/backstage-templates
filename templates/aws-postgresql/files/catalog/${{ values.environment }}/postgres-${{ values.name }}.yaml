@@ -1,0 +1,18 @@
+apiVersion: backstage.io/v1alpha1
+kind: Resource
+metadata:
+  name: postgres-${{ values.environment }}-${{ values.name }}
+  title: ${{ values.name }} (PostgreSQL database, ${{ values.environment }})
+  description: ${{ values.description | dump }}
+  tags: [aws, postgres, ${{ values.environment }}]
+spec:
+  type: postgres
+  owner: ${{ values.ownerRef }}
+  environment: ${{ values.environment }}
+  {%- if values.component %}
+  dependencyOf:
+    - ${{ values.component }}
+  {%- endif %}
+  files:
+    - aws/${{ values.environment }}/postgres-${{ values.name }}.tf
+    - catalog/${{ values.environment }}/postgres-${{ values.name }}.yaml

@@ -1,0 +1,16 @@
+apiVersion: backstage.io/v1alpha1
+kind: Resource
+metadata:
+  name: namespace-dev-demo
+  title: demo (dev namespace)
+  description: A namespace to try the templates
+  tags: [kubernetes, dev]
+spec:
+  type: kubernetes-namespace
+  owner: group:default/platform
+  environment: dev
+  namespace: demo-dev
+  directory: kubernetes/dev/demo
+  files:
+    - kubernetes/dev/demo/namespace.yaml
+    - catalog/dev/namespace-demo.yaml

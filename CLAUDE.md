@@ -1,0 +1,15 @@
+# Backstage templates: guide for AI agents
+
+`templates/<name>/template.yaml` is the form and the steps, `files/` next to it is what a run writes. `infrastructure/` is a starter repository that people copy and that receives the pull requests.
+
+- A form asks only what a developer knows: name, purpose, environment, size. Encryption, backups, access and tags belong to `infrastructure/modules`.
+- Every resource writes a `kind: Resource` entity into `catalog/`, and `spec.files` lists all its files including the entity. "Remove a resource" deletes exactly that list.
+- One resource is one or more files of its own. Never edit a shared file from a template, two requests would conflict.
+- `environment.parameters.infraRepo` decides between the pull request and only showing the files. Keep both steps in every template.
+- User text goes into YAML only through `| dump`. In Terraform it appears only in the first comment line, the form forbids line breaks and backslashes.
+- Do not use `const` in a form for a confirmation: the form fills it in by itself.
+- Files with their own `${{ }}`, such as workflows, go through `copyWithoutTemplating`.
+- `scripts/review.mjs` decides what is merged without a person. When a module call or a kind changes, update it and `tests/scripts.test.mjs`. It must stay an allow list.
+- The auto-merge workflow runs with `pull_request_target`. It must never check out or run code from the pull request.
+
+Check everything with `node tests/run.mjs http://localhost:7008` against a running app, and the modules with `terraform init -backend=false && terraform test` in each folder of `infrastructure/modules`.

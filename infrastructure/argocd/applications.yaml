@@ -1,0 +1,61 @@
+# One Argo CD application per folder in kubernetes/<environment>/<name>.
+# Register every cluster in Argo CD under the name of its environment: dev, prod, preview.
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: portal
+  namespace: argocd
+spec:
+  goTemplate: true
+  goTemplateOptions: [missingkey=error]
+  generators:
+    - git:
+        repoURL: https://github.com/CHANGE-ME/infrastructure.git
+        revision: main
+        directories:
+          - path: kubernetes/*/*
+  template:
+    metadata:
+      name: '{{ index .path.segments 1 }}-{{ .path.basename }}'
+      # Deleting the folder deletes everything it created.
+      finalizers: [resources-finalizer.argocd.argoproj.io]
+    spec:
+      project: portal
+      source:
+        repoURL: https://github.com/CHANGE-ME/infrastructure.git
+        targetRevision: main
+        path: '{{ .path.path }}'
+      destination:
+        name: '{{ index .path.segments 1 }}'
+      syncPolicy:
+        automated:
+          prune: true
+          selfHeal: true
+---
+# What the applications may create. Everything outside of this list is refused.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: portal
+  namespace: argocd
+spec:
+  sourceRepos: [https://github.com/CHANGE-ME/infrastructure.git]
+  destinations:
+    - name: '*'
+      namespace: '*-dev'
+    - name: '*'
+      namespace: '*-prod'
+    - name: '*'
+      namespace: 'preview-*'
+  clusterResourceWhitelist:
+    - { group: '', kind: Namespace }
+  namespaceResourceWhitelist:
+    - { group: '', kind: ResourceQuota }
+    - { group: '', kind: LimitRange }
+    - { group: '', kind: Service }
+    - { group: apps, kind: Deployment }
+    - { group: autoscaling, kind: HorizontalPodAutoscaler }
+    - { group: policy, kind: PodDisruptionBudget }
+    - { group: networking.k8s.io, kind: Ingress }
+    - { group: networking.k8s.io, kind: NetworkPolicy }
+    - { group: rbac.authorization.k8s.io, kind: RoleBinding }

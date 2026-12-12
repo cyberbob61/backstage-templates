@@ -1,0 +1,70 @@
+apiVersion: scaffolder.backstage.io/v1beta3
+kind: Template
+metadata:
+  name: remove-resource
+  title: Remove a resource
+  description: Deletes something that was created here and is not needed any more
+  tags: [delete]
+spec:
+  owner: group:default/platform
+  type: removal
+  parameters:
+    - title: What to remove
+      required: [resource, reason, confirm]
+      properties:
+        resource:
+          title: Resource
+          type: string
+          description: Everything that was created from these templates
+          ui:field: EntityPicker
+          ui:options:
+            allowArbitraryValues: false
+            catalogFilter:
+              kind: Resource
+              spec.files: { exists: true }
+        reason:
+          title: Why
+          type: string
+          maxLength: 200
+        confirm:
+          title: Type "delete" to confirm
+          type: string
+          description: The data in the resource will be lost
+          pattern: ^delete$
+  steps:
+    - id: resource
+      name: Find its files
+      action: catalog:fetch
+      input:
+        entityRef: ${{ parameters.resource }}
+    - id: show
+      name: Show the files
+      if: ${{ not environment.parameters.infraRepo }}
+      action: debug:log
+      input:
+        message: "No infrastructure repository is set, a pull request would delete ${{ steps.resource.output.entity.spec.files | join(', ') }}"
+    - id: pull-request
+      name: Open a pull request
+      if: ${{ environment.parameters.infraRepo }}
+      action: publish:github:pull-request
+      input:
+        repoUrl: ${{ environment.parameters.infraRepo }}
+        branchName: portal/remove-${{ steps.resource.output.entity.metadata.name }}
+        title: Remove ${{ steps.resource.output.entity.metadata.title or steps.resource.output.entity.metadata.name }}
+        description: |
+          ${{ parameters.reason }}
+
+          Requested by ${{ user.ref }} in the developer portal.
+        filesToDelete: ${{ steps.resource.output.entity.spec.files }}
+  output:
+    links:
+      - title: Pull request
+        if: ${{ environment.parameters.infraRepo }}
+        url: ${{ steps['pull-request'].output.remoteUrl }}
+    text:
+      - title: What is next
+        content: |
+          After the merge the resource is deleted and leaves the catalog.
+          - An S3 bucket must be empty.
+          - A database leaves a last snapshot. In production its protection must be turned off first.
+          - A namespace can be removed only after its applications.

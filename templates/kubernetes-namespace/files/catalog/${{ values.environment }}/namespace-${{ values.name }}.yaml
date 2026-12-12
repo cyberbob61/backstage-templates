@@ -1,0 +1,16 @@
+apiVersion: backstage.io/v1alpha1
+kind: Resource
+metadata:
+  name: namespace-${{ values.environment }}-${{ values.name }}
+  title: ${{ values.name }} (${{ values.environment }} namespace)
+  description: ${{ values.description | dump }}
+  tags: [kubernetes, ${{ values.environment }}]
+spec:
+  type: kubernetes-namespace
+  owner: ${{ values.ownerRef }}
+  environment: ${{ values.environment }}
+  namespace: ${{ values.name }}-${{ values.environment }}
+  directory: kubernetes/${{ values.environment }}/${{ values.name }}
+  files:
+    - kubernetes/${{ values.environment }}/${{ values.name }}/namespace.yaml
+    - catalog/${{ values.environment }}/namespace-${{ values.name }}.yaml
