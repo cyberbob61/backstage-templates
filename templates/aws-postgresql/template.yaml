@@ -5,6 +5,8 @@ metadata:
   title: PostgreSQL database
   description: A managed database with encryption, backups and a password in Secrets Manager
   tags: [aws, postgres]
+  annotations:
+    create-page/icon: aws-postgresql
 spec:
   owner: group:default/platform
   type: aws

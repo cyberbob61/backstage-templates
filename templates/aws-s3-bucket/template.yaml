@@ -5,6 +5,8 @@ metadata:
   title: S3 bucket
   description: Private storage for files, encrypted and with a history of changes
   tags: [aws, s3]
+  annotations:
+    create-page/icon: aws-s3
 spec:
   owner: group:default/platform
   type: aws

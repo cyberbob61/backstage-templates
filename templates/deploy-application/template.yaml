@@ -5,6 +5,8 @@ metadata:
   title: Deploy an application
   description: Runs a container in Kubernetes with autoscaling, health checks and an address
   tags: [kubernetes, deploy]
+  annotations:
+    create-page/icon: kubernetes-deployment
 spec:
   owner: group:default/platform
   type: kubernetes

@@ -5,6 +5,8 @@ metadata:
   title: Background worker
   description: Runs a container that works by itself, for example takes messages from a queue
   tags: [kubernetes, worker]
+  annotations:
+    create-page/icon: kubernetes-pod
 spec:
   owner: group:default/platform
   type: kubernetes

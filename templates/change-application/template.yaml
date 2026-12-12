@@ -5,6 +5,8 @@ metadata:
   title: Change an application
   description: Releases a new version, returns an old one or changes the size
   tags: [kubernetes, release]
+  annotations:
+    create-page/icon: kubernetes-autoscaler
 spec:
   owner: group:default/platform
   type: kubernetes

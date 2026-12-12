@@ -5,6 +5,8 @@ metadata:
   title: Scheduled job
   description: Runs a container at set times, for example a nightly report
   tags: [kubernetes, schedule]
+  annotations:
+    create-page/icon: kubernetes-cronjob
 spec:
   owner: group:default/platform
   type: kubernetes

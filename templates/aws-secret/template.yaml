@@ -5,6 +5,8 @@ metadata:
   title: Secret
   description: A place for passwords and keys of other services. The value never goes through the portal
   tags: [aws, secret]
+  annotations:
+    create-page/icon: aws-secret
 spec:
   owner: group:default/platform
   type: aws

@@ -5,6 +5,8 @@ metadata:
   title: Static website
   description: Files served from a fast network with HTTPS, for documentation and frontends
   tags: [aws, website]
+  annotations:
+    create-page/icon: aws-website
 spec:
   owner: group:default/platform
   type: aws

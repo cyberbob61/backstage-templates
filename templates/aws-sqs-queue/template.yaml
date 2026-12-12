@@ -5,6 +5,8 @@ metadata:
   title: SQS queue
   description: A message queue with a second queue for messages that failed
   tags: [aws, sqs]
+  annotations:
+    create-page/icon: aws-sqs
 spec:
   owner: group:default/platform
   type: aws

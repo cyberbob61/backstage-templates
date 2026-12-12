@@ -5,6 +5,8 @@ metadata:
   title: Connect a secret
   description: Passes the values of a secret from AWS to an application as environment variables
   tags: [kubernetes, secret]
+  annotations:
+    create-page/icon: kubernetes-secret
 spec:
   owner: group:default/platform
   type: kubernetes

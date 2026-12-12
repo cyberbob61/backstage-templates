@@ -5,6 +5,8 @@ metadata:
   title: Redis cache
   description: Fast storage in memory for data that can be lost, works with any Redis client
   tags: [aws, cache]
+  annotations:
+    create-page/icon: aws-cache
 spec:
   owner: group:default/platform
   type: aws

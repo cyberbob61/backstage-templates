@@ -5,6 +5,8 @@ metadata:
   title: DynamoDB table
   description: A key-value table without servers. You pay only for requests and storage
   tags: [aws, dynamodb]
+  annotations:
+    create-page/icon: aws-dynamodb
 spec:
   owner: group:default/platform
   type: aws

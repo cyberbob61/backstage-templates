@@ -5,6 +5,8 @@ metadata:
   title: Access to AWS resources
   description: Lets an application use buckets, queues, tables and databases without any keys
   tags: [aws, access]
+  annotations:
+    create-page/icon: aws-access
 spec:
   owner: group:default/platform
   type: aws

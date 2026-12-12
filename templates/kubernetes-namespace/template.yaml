@@ -5,6 +5,8 @@ metadata:
   title: Kubernetes namespace
   description: A place in the cluster for your apps, with limits, network rules and access for the team
   tags: [kubernetes]
+  annotations:
+    create-page/icon: kubernetes-namespace
 spec:
   owner: group:default/platform
   type: kubernetes
