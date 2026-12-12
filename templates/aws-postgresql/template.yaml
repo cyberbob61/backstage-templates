@@ -108,3 +108,4 @@ spec:
         content: |
           After the merge Terraform creates the database, it takes about 10 minutes.
           The address is in the Terraform output. The user name and the password are in AWS Secrets Manager, nobody has to send them.
+          Use the template "Access to AWS resources" to connect an application.

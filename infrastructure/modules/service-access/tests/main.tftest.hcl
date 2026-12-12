@@ -1,0 +1,53 @@
+# Runs without AWS: terraform init -backend=false && terraform test
+mock_provider "aws" {
+  mock_data "aws_iam_policy_document" {
+    defaults = { json = "{}" }
+  }
+}
+
+variables {
+  environment = "dev"
+  owner       = "payments"
+  cluster     = "dev"
+  namespace   = "demo-dev"
+  application = "orders"
+  grants = [
+    { type = "s3-bucket", arn = "arn:aws:s3:::files" },
+    { type = "sqs-queue", arn = "arn:aws:sqs:eu-central-1:123456789012:events" },
+  ]
+}
+
+run "read_only" {
+  command = plan
+  assert {
+    condition     = !contains(flatten(data.aws_iam_policy_document.this.statement[*].actions), "s3:PutObject")
+    error_message = "Reading must not allow writing"
+  }
+  assert {
+    condition     = toset(flatten(data.aws_iam_policy_document.this.statement[*].resources)) == toset(["arn:aws:s3:::files", "arn:aws:s3:::files/*", "arn:aws:sqs:eu-central-1:123456789012:events"])
+    error_message = "Access only to the chosen resources"
+  }
+}
+
+run "write" {
+  command = plan
+  variables {
+    write = true
+  }
+  assert {
+    condition     = contains(flatten(data.aws_iam_policy_document.this.statement[*].actions), "s3:PutObject")
+    error_message = "Writing must be allowed"
+  }
+}
+
+run "long_names" {
+  command = plan
+  variables {
+    namespace   = "a-very-long-name-of-a-namespace-for-testing-dev"
+    application = "a-very-long-name-of-an-application"
+  }
+  assert {
+    condition     = length(aws_iam_role.this.name) == 64
+    error_message = "The name of a role must fit into 64 characters"
+  }
+}

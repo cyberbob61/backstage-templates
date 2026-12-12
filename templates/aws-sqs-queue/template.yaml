@@ -107,3 +107,4 @@ spec:
         content: |
           After the merge Terraform creates the queue and it appears in the catalog.
           A message that fails 5 times moves to the queue with "dead-letter" in its name.
+          Use the template "Access to AWS resources" to connect an application.

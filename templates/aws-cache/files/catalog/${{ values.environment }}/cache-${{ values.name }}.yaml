@@ -1,0 +1,20 @@
+apiVersion: backstage.io/v1alpha1
+kind: Resource
+metadata:
+  name: cache-${{ values.environment }}-${{ values.name }}
+  title: ${{ values.name }} (Redis cache, ${{ values.environment }})
+  description: ${{ values.description | dump }}
+  tags: [aws, cache, ${{ values.environment }}]
+spec:
+  type: cache
+  owner: ${{ values.ownerRef }}
+  environment: ${{ values.environment }}
+  # Other files refer to it as module.<name>.
+  module: cache-${{ values.name }}
+  {%- if values.component %}
+  dependencyOf:
+    - ${{ values.component }}
+  {%- endif %}
+  files:
+    - aws/${{ values.environment }}/cache-${{ values.name }}.tf
+    - catalog/${{ values.environment }}/cache-${{ values.name }}.yaml

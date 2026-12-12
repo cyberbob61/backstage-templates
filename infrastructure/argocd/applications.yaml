@@ -53,7 +53,10 @@ spec:
     - { group: '', kind: ResourceQuota }
     - { group: '', kind: LimitRange }
     - { group: '', kind: Service }
+    - { group: '', kind: ServiceAccount }
     - { group: apps, kind: Deployment }
+    - { group: batch, kind: CronJob }
+    - { group: external-secrets.io, kind: ExternalSecret }
     - { group: autoscaling, kind: HorizontalPodAutoscaler }
     - { group: policy, kind: PodDisruptionBudget }
     - { group: networking.k8s.io, kind: Ingress }

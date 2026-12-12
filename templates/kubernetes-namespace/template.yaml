@@ -18,7 +18,7 @@ spec:
           description: A team or a product. The environment is added to the name. Small letters, digits and hyphens
           pattern: ^[a-z][a-z0-9]*(-[a-z0-9]+)*$
           minLength: 2
-          maxLength: 30
+          maxLength: 20
           ui:placeholder: payments
           ui:autofocus: true
         description:

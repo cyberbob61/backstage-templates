@@ -9,6 +9,8 @@ spec:
   type: sqs-queue
   owner: ${{ values.ownerRef }}
   environment: ${{ values.environment }}
+  # Other files refer to it as module.<name>.
+  module: sqs-${{ values.name }}
   {%- if values.component %}
   dependencyOf:
     - ${{ values.component }}

@@ -1,0 +1,19 @@
+apiVersion: backstage.io/v1alpha1
+kind: Resource
+metadata:
+  name: access-${{ values.namespace }}-${{ values.name }}
+  title: AWS access of ${{ values.name }} (${{ values.namespace }})
+  tags: [aws, access, ${{ values.environment }}]
+spec:
+  type: service-access
+  owner: ${{ values.ownerRef }}
+  environment: ${{ values.environment }}
+  dependencyOf:
+    - ${{ values.application }}
+  dependsOn:
+    {%- for reference in values.references %}
+    - ${{ reference }}
+    {%- endfor %}
+  files:
+    - aws/${{ values.environment }}/access-${{ values.namespace }}-${{ values.name }}.tf
+    - catalog/${{ values.environment }}/access-${{ values.namespace }}-${{ values.name }}.yaml

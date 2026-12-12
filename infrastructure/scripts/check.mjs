@@ -9,11 +9,15 @@ const problems = [];
 
 const known = new Map();
 const names = new Map();
+const environments = new Map();
+const relations = [];
 for (const file of find('catalog/**/*.yaml')) {
   const text = readFileSync(join(root, file), 'utf8');
   const name = text.match(/^ {2}name: (\S+)$/m)?.[1];
   if (names.has(name)) problems.push(`${file}: the name ${name} is already used in ${names.get(name)}`);
   names.set(name, file);
+  environments.set(name, text.match(/^ {2}environment: (\S+)$/m)?.[1]);
+  for (const [, other] of text.matchAll(/^ {4}- resource:default\/(\S+)$/gm)) relations.push([file, name, other]);
   const files = [...(text.match(/^ {2}files:\n((?: {4}- \S+\n?)+)/m)?.[1] ?? '').matchAll(/- (\S+)/g)].map(m => m[1]);
   if (!files.includes(file)) problems.push(`${file}: spec.files must list the file itself`);
   for (const f of files) {
@@ -21,6 +25,10 @@ for (const file of find('catalog/**/*.yaml')) {
     if (known.has(f)) problems.push(`${file}: ${f} already belongs to ${known.get(f)}`);
     known.set(f, file);
   }
+}
+for (const [file, name, other] of relations) {
+  if (!names.has(other)) problems.push(`${file}: needs ${other}, which is not here. Remove this resource first.`);
+  else if (environments.get(name) !== environments.get(other)) problems.push(`${file}: ${other} is in another environment`);
 }
 for (const file of find('aws/*/*.tf').filter(f => !f.endsWith('/settings.tf')).concat(find('kubernetes/**/*.yaml'))) {
   if (!known.has(file)) problems.push(`${file}: not listed in any file of catalog/`);

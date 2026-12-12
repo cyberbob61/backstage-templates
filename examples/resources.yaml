@@ -1,0 +1,148 @@
+# Made-up resources for trying the templates: the forms let you choose them. Not for a real catalog.
+---
+apiVersion: backstage.io/v1alpha1
+kind: Resource
+metadata:
+  name: app-demo-dev-orders-api
+  title: orders-api (demo-dev)
+  description: Runs ghcr.io/acme/orders:1.4.0
+  tags: [kubernetes, dev]
+spec:
+  type: deployment
+  owner: group:default/platform
+  environment: dev
+  application: orders-api
+  namespace: demo-dev
+  directory: kubernetes/dev/demo
+  # The template "Change an application" starts from these values.
+  settings:
+    image: "ghcr.io/acme/orders:1.4.0"
+    port: 8080
+    healthPath: "/healthz"
+    size: "small"
+    maxReplicas: 3
+    public: true
+  dependencyOf:
+    - component:default/orders
+  files:
+    - kubernetes/dev/demo/orders-api.yaml
+    - catalog/dev/app-demo-dev-orders-api.yaml
+---
+apiVersion: backstage.io/v1alpha1
+kind: Resource
+metadata:
+  name: app-demo-dev-mailer
+  title: mailer (demo-dev)
+  description: Runs ghcr.io/acme/mailer:2.1.0
+  tags: [kubernetes, dev]
+spec:
+  type: worker
+  owner: group:default/platform
+  environment: dev
+  application: mailer
+  namespace: demo-dev
+  directory: kubernetes/dev/demo
+  # The template "Change an application" starts from these values.
+  settings:
+    image: "ghcr.io/acme/mailer:2.1.0"
+    size: "small"
+    maxReplicas: 4
+  files:
+    - kubernetes/dev/demo/mailer.yaml
+    - catalog/dev/app-demo-dev-mailer.yaml
+---
+apiVersion: backstage.io/v1alpha1
+kind: Resource
+metadata:
+  name: app-demo-dev-nightly-report
+  title: nightly-report (demo-dev)
+  description: Runs ghcr.io/acme/reports:0.9.2
+  tags: [kubernetes, dev]
+spec:
+  type: scheduled-job
+  owner: group:default/platform
+  environment: dev
+  application: nightly-report
+  namespace: demo-dev
+  directory: kubernetes/dev/demo
+  # The template "Change an application" starts from these values.
+  settings:
+    image: "ghcr.io/acme/reports:0.9.2"
+    command: "node report.js --title \"Orders of the day\""
+    schedule: "0 3 * * *"
+    timeZone: "Europe/Berlin"
+    maxMinutes: 60
+    size: "small"
+  files:
+    - kubernetes/dev/demo/nightly-report.yaml
+    - catalog/dev/app-demo-dev-nightly-report.yaml
+---
+apiVersion: backstage.io/v1alpha1
+kind: Resource
+metadata:
+  name: s3-dev-order-files
+  title: order-files (S3 bucket, dev)
+  description: "Photos and invoices of orders"
+  tags: [aws, s3, dev]
+spec:
+  type: s3-bucket
+  owner: group:default/platform
+  environment: dev
+  # Other files refer to it as module.<name>.
+  module: s3-order-files
+  dependencyOf:
+    - component:default/orders
+  files:
+    - aws/dev/s3-order-files.tf
+    - catalog/dev/s3-order-files.yaml
+---
+apiVersion: backstage.io/v1alpha1
+kind: Resource
+metadata:
+  name: sqs-dev-order-events
+  title: order-events (SQS queue, dev)
+  description: "New and changed orders"
+  tags: [aws, sqs, dev]
+spec:
+  type: sqs-queue
+  owner: group:default/platform
+  environment: dev
+  # Other files refer to it as module.<name>.
+  module: sqs-order-events
+  files:
+    - aws/dev/sqs-order-events.tf
+    - catalog/dev/sqs-order-events.yaml
+---
+apiVersion: backstage.io/v1alpha1
+kind: Resource
+metadata:
+  name: dynamodb-dev-sessions
+  title: sessions (DynamoDB table, dev)
+  description: "Sessions of users"
+  tags: [aws, dynamodb, dev]
+spec:
+  type: dynamodb-table
+  owner: group:default/platform
+  environment: dev
+  # Other files refer to it as module.<name>.
+  module: dynamodb-sessions
+  files:
+    - aws/dev/dynamodb-sessions.tf
+    - catalog/dev/dynamodb-sessions.yaml
+---
+apiVersion: backstage.io/v1alpha1
+kind: Resource
+metadata:
+  name: secret-dev-payment-keys
+  title: payment-keys (Secret, dev)
+  description: "Keys of the payment provider"
+  tags: [aws, secret, dev]
+spec:
+  type: secret
+  owner: group:default/platform
+  environment: dev
+  # Other files refer to it as module.<name>.
+  module: secret-payment-keys
+  files:
+    - aws/dev/secret-payment-keys.tf
+    - catalog/dev/secret-payment-keys.yaml

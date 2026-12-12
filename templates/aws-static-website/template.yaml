@@ -1,0 +1,109 @@
+apiVersion: scaffolder.backstage.io/v1beta3
+kind: Template
+metadata:
+  name: aws-static-website
+  title: Static website
+  description: Files served from a fast network with HTTPS, for documentation and frontends
+  tags: [aws, website]
+spec:
+  owner: group:default/platform
+  type: aws
+  parameters:
+    - title: Static website
+      required: [name, description, environment, repository]
+      properties:
+        name:
+          title: Name
+          type: string
+          description: Name of the website. Small letters, digits and hyphens
+          pattern: ^[a-z][a-z0-9]*(-[a-z0-9]+)*$
+          minLength: 2
+          maxLength: 30
+          ui:placeholder: docs
+          ui:autofocus: true
+        description:
+          title: What is it for
+          type: string
+          maxLength: 200
+          pattern: ^[^\\\r\n]+$
+        environment:
+          title: Environment
+          type: string
+          enum: [dev, prod]
+          enumNames: [Development, Production]
+          default: dev
+        repository:
+          title: Repository
+          type: string
+          description: Its main branch may upload the files, for example acme/docs
+          pattern: ^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$
+        singlePage:
+          title: Single-page application
+          type: boolean
+          default: false
+          description: Unknown addresses open index.html, React and Vue apps need it
+    - title: Owner
+      required: [owner]
+      properties:
+        owner:
+          title: Owner
+          type: string
+          description: The team that answers for it
+          ui:field: OwnerPicker
+          ui:options:
+            catalogFilter:
+              kind: Group
+        component:
+          title: Which service uses it
+          type: string
+          description: Optional, shows the connection in the catalog
+          ui:field: EntityPicker
+          ui:options:
+            catalogFilter:
+              kind: Component
+  steps:
+    - id: files
+      name: Prepare the Terraform file
+      action: fetch:template
+      input:
+        url: ./files
+        values:
+          name: ${{ parameters.name }}
+          description: ${{ parameters.description }}
+          environment: ${{ parameters.environment }}
+          owner: ${{ parameters.owner | parseEntityRef | pick('name') }}
+          ownerRef: ${{ parameters.owner }}
+          component: ${{ parameters.component }}
+          repository: ${{ parameters.repository }}
+          singlePage: ${{ parameters.singlePage }}
+    # Without scaffolder.defaultEnvironment.parameters.infraRepo in the config the run only shows the files.
+    - id: show
+      name: Show the files
+      if: ${{ not environment.parameters.infraRepo }}
+      action: debug:log
+      input:
+        message: No infrastructure repository is set, these files would go into a pull request
+        listWorkspace: with-contents
+    - id: pull-request
+      name: Open a pull request
+      if: ${{ environment.parameters.infraRepo }}
+      action: publish:github:pull-request
+      input:
+        repoUrl: ${{ environment.parameters.infraRepo }}
+        branchName: portal/website-${{ parameters.environment }}-${{ parameters.name }}
+        title: Add Static website ${{ parameters.name }} to ${{ parameters.environment }}
+        description: |
+          ${{ parameters.description }}
+
+          Requested by ${{ user.ref }} in the developer portal.
+  output:
+    links:
+      - title: Pull request
+        if: ${{ environment.parameters.infraRepo }}
+        url: ${{ steps['pull-request'].output.remoteUrl }}
+    text:
+      - title: What is next
+        content: |
+          After the merge Terraform creates the website. Its address, the bucket and the role for uploads are in the Terraform output.
+          In GitHub Actions take the role with aws-actions/configure-aws-credentials, then run `aws s3 sync` and `aws cloudfront create-invalidation`.
+          The website is open to everybody on the internet, so a person checks this request.

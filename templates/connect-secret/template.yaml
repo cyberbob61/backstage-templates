@@ -1,0 +1,91 @@
+apiVersion: scaffolder.backstage.io/v1beta3
+kind: Template
+metadata:
+  name: connect-secret
+  title: Connect a secret
+  description: Passes the values of a secret from AWS to an application as environment variables
+  tags: [kubernetes, secret]
+spec:
+  owner: group:default/platform
+  type: kubernetes
+  parameters:
+    - title: Secret
+      required: [application, secret]
+      properties:
+        application:
+          title: Application
+          type: string
+          description: Who gets the values
+          ui:field: EntityPicker
+          ui:options:
+            allowArbitraryValues: false
+            catalogFilter:
+              kind: Resource
+              spec.type: [deployment, worker, scheduled-job]
+        secret:
+          title: Secret
+          type: string
+          description: Made with the template "Secret". A new request replaces the previous one
+          ui:field: EntityPicker
+          ui:options:
+            allowArbitraryValues: false
+            catalogFilter:
+              kind: Resource
+              spec.type: secret
+  steps:
+    - id: application
+      name: Find the application
+      action: catalog:fetch
+      input:
+        entityRef: ${{ parameters.application }}
+    - id: secret
+      name: Find the secret
+      action: catalog:fetch
+      input:
+        entityRef: ${{ parameters.secret }}
+    - id: files
+      name: Prepare the manifest
+      action: fetch:template
+      input:
+        url: ./files
+        values:
+          name: ${{ steps.application.output.entity.spec.application }}
+          namespace: ${{ steps.application.output.entity.spec.namespace }}
+          directory: ${{ steps.application.output.entity.spec.directory }}
+          environment: ${{ steps.application.output.entity.spec.environment }}
+          owner: "${{ steps.application.output.entity.spec.owner | parseEntityRef({ defaultKind: 'group' }) | pick('name') }}"
+          ownerRef: ${{ steps.application.output.entity.spec.owner }}
+          application: ${{ parameters.application }}
+          reference: ${{ parameters.secret }}
+          secret: "${{ steps.secret.output.entity.spec.module | replace('secret-', '', 1) }}"
+    # Without scaffolder.defaultEnvironment.parameters.infraRepo in the config the run only shows the files.
+    - id: show
+      name: Show the files
+      if: ${{ not environment.parameters.infraRepo }}
+      action: debug:log
+      input:
+        message: No infrastructure repository is set, these files would go into a pull request
+        listWorkspace: with-contents
+    - id: pull-request
+      name: Open a pull request
+      if: ${{ environment.parameters.infraRepo }}
+      action: publish:github:pull-request
+      input:
+        repoUrl: ${{ environment.parameters.infraRepo }}
+        branchName: portal/secrets-${{ steps.application.output.entity.spec.namespace }}-${{ steps.application.output.entity.spec.application }}-${{ context.task.id | truncate(8, true, '') }}
+        title: Connect a secret to ${{ steps.application.output.entity.spec.application }} in ${{ steps.application.output.entity.spec.namespace }}
+        description: |
+          Secret: ${{ parameters.secret }}
+
+          Requested by ${{ user.ref }} in the developer portal.
+  output:
+    links:
+      - title: Pull request
+        if: ${{ environment.parameters.infraRepo }}
+        url: ${{ steps['pull-request'].output.remoteUrl }}
+    text:
+      - title: What is next
+        content: |
+          A person checks this request. After the merge the keys of the secret become environment variables of the application.
+          Restart the application to apply new values, it reads them only at the start.
+          The application and the secret must be in the same environment, the checks of the pull request look at that.

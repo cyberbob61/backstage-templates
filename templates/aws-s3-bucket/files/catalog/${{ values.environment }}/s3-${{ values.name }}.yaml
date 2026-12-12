@@ -9,6 +9,8 @@ spec:
   type: s3-bucket
   owner: ${{ values.ownerRef }}
   environment: ${{ values.environment }}
+  # Other files refer to it as module.<name>.
+  module: s3-${{ values.name }}
   {%- if values.component %}
   dependencyOf:
     - ${{ values.component }}

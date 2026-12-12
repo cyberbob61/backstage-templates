@@ -1,6 +1,6 @@
 // Runs every template through the dry run of a Backstage app and checks the files it makes.
-// Nothing is published. Needs Node 22+, Docker, Terraform, and an app where these templates and
-// infrastructure/catalog/dev/namespace-demo.yaml are registered.
+// Nothing is published. Needs Node 22+, Docker, Terraform, and an app where these templates,
+// infrastructure/catalog/dev/namespace-demo.yaml and examples/resources.yaml are registered.
 // Usage: node tests/run.mjs [http://localhost:7008]
 import { execFileSync } from 'node:child_process';
 import { cpSync, globSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -22,15 +22,28 @@ const app = { image: 'ghcr.io/acme/orders:1.4.0', port: 8080, healthPath: '/heal
 const demo = 'resource:default/namespace-dev-demo';
 // template, values, folder for the result
 const cases = [
-  ['aws-s3-bucket', { name: 'order-files', description, environment: 'dev', owner, versioning: true, expireDays: 0, component: 'component:default/orders' }, repo],
+  ['aws-s3-bucket', { name: 'order-files', description: 'Photos and invoices of orders', environment: 'dev', owner, versioning: true, expireDays: 0, component: 'component:default/orders' }, repo],
   ['aws-s3-bucket', { name: 'logs', description, environment: 'prod', owner, versioning: false, expireDays: 90 }, repo],
   ['aws-postgresql', { name: 'orders', description, environment: 'dev', owner, size: 'small', version: '18' }, repo],
   ['aws-postgresql', { name: 'orders', description, environment: 'prod', owner, size: 'large', version: '17' }, repo],
-  ['aws-sqs-queue', { name: 'order-events', description, environment: 'dev', owner, fifo: true, processingSeconds: 120 }, repo],
+  ['aws-sqs-queue', { name: 'order-events', description: 'New and changed orders', environment: 'dev', owner, fifo: true, processingSeconds: 120 }, repo],
   ['kubernetes-namespace', { name: 'payments', description, environment: 'dev', size: 'small', owner }, repo],
   ['kubernetes-namespace', { name: 'payments', description, environment: 'prod', size: 'large', owner }, repo],
   ['deploy-application', { name: 'orders-api', namespace: demo, ...app, size: 'small', maxReplicas: 3, public: true, component: 'component:default/orders' }, repo],
-  ['deploy-application', { name: 'worker', namespace: demo, ...app, size: 'medium', maxReplicas: 2, public: false }, repo],
+  ['background-worker', { name: 'mailer', namespace: demo, image: 'ghcr.io/acme/mailer:2.1.0', size: 'small', maxReplicas: 4 }, repo],
+  ['scheduled-job', { name: 'nightly-report', namespace: demo, image: 'ghcr.io/acme/reports:0.9.2', command: 'node report.js --title "Orders of the day"', schedule: '0 3 * * *', timeZone: 'Europe/Berlin', maxMinutes: 60, size: 'small' }, repo],
+  ['scheduled-job', { name: 'clean-up', namespace: demo, image: app.image, schedule: '*/15 * * * *', timeZone: 'Etc/UTC', maxMinutes: 10, size: 'medium' }, repo],
+  ['aws-dynamodb-table', { name: 'sessions', description: 'Sessions of users', environment: 'dev', owner, key: 'userId', sortKey: 'createdAt', expireAttribute: 'expires' }, repo],
+  ['aws-dynamodb-table', { name: 'flags', description, environment: 'prod', owner, key: 'id' }, repo],
+  ['aws-cache', { name: 'sessions', description, environment: 'dev', owner, size: 'small' }, repo],
+  ['aws-secret', { name: 'payment-keys', description: 'Keys of the payment provider', environment: 'dev', owner }, repo],
+  ['aws-static-website', { name: 'docs', description, environment: 'prod', owner, repository: 'acme/docs', singlePage: true }, repo],
+  ['aws-access', { application: 'resource:default/app-demo-dev-orders-api', resources: ['s3-dev-order-files', 'sqs-dev-order-events', 'dynamodb-dev-sessions', 'secret-dev-payment-keys'].map(n => `resource:default/${n}`), write: true }, repo],
+  ['connect-secret', { application: 'resource:default/app-demo-dev-orders-api', secret: 'resource:default/secret-dev-payment-keys' }, repo],
+  ['change-application', { application: 'resource:default/app-demo-dev-orders-api' }, join(out, 'same')],
+  ['change-application', { application: 'resource:default/app-demo-dev-mailer' }, join(out, 'same')],
+  ['change-application', { application: 'resource:default/app-demo-dev-nightly-report' }, join(out, 'same')],
+  ['change-application', { application: 'resource:default/app-demo-dev-orders-api', image: 'ghcr.io/acme/orders:1.5.0', size: 'large' }, join(out, 'changed')],
   ['preview-environment', { name: 'new-checkout', ...app, days: 3, owner }, repo],
   ['new-service', { name: 'orders-node', description, language: 'node', owner }, join(out, 'orders-node')],
   ['new-service', { name: 'orders-python', description, language: 'python', owner, system: 'system:default/shop' }, join(out, 'orders-python')],
@@ -58,8 +71,22 @@ for (const [name, values, folder] of cases) {
     mkdirSync(dirname(file), { recursive: true });
     writeFileSync(file, Buffer.from(f.base64Content, 'base64'));
   }
-  console.log(`made  ${name} ${values.name}: ${body.directoryContents.length} files`);
+  console.log(`made  ${name} ${values.name ?? ''}: ${body.directoryContents.length} files`);
 }
+
+const text = (...f) => readFileSync(join(out, ...f), 'utf8');
+// The catalog of the app has the applications from examples/, they must be the ones made here.
+const examples = readFileSync(join(root, 'examples/resources.yaml'), 'utf8').replaceAll('\r\n', '\n').split(/^---\n/m).slice(1);
+for (const example of examples) {
+  const file = example.match(/- (catalog\/\S+)/)[1];
+  if (example.trim() !== text('infrastructure', file).trim()) throw new Error(`examples/resources.yaml differs from ${file}`);
+}
+// A change without new values must not change anything.
+for (const f of globSync('**/*.yaml', { cwd: join(out, 'same') })) {
+  if (text('same', f) !== text('infrastructure', f)) throw new Error(`"Change an application" makes a different ${f}`);
+}
+const changed = text('changed', 'kubernetes/dev/demo/orders-api.yaml');
+if (!changed.includes('orders:1.5.0') || !changed.includes('memory: &memory 1Gi')) throw new Error('"Change an application" lost the new values');
 
 // Workflows and code may contain these on purpose.
 const made = globSync(['infrastructure/{aws,catalog,kubernetes}/**/*.{tf,yaml}', 'orders-*/{*.yaml,README.md,package.json}'], { cwd: out });
@@ -71,7 +98,7 @@ const run = (title, command, args, cwd = repo) => {
   execFileSync(command, args, { cwd, stdio: ['ignore', 'ignore', 'inherit'], env: { ...process.env, MSYS_NO_PATHCONV: '1' } });
 };
 run('catalog', process.execPath, ['scripts/check.mjs']);
-run('manifests', 'docker', ['run', '--rm', '-v', `${repo}:/w`, '-w', '/w', 'ghcr.io/yannh/kubeconform:v0.8.0', '-strict', 'kubernetes']);
+run('manifests', 'docker', ['run', '--rm', '-v', `${repo}:/w`, '-w', '/w', 'ghcr.io/yannh/kubeconform:v0.8.0', '-strict', '-schema-location', 'default', '-schema-location', 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json', 'kubernetes', 'argocd']);
 run('terraform fmt', 'terraform', ['fmt', '-check', '-recursive', 'aws']);
 for (const env of ['dev', 'prod']) {
   run(`terraform ${env}`, 'terraform', ['init', '-backend=false', '-input=false'], join(repo, 'aws', env));

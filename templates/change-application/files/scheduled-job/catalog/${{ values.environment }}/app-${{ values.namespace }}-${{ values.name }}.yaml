@@ -1,0 +1,29 @@
+apiVersion: backstage.io/v1alpha1
+kind: Resource
+metadata:
+  name: app-${{ values.namespace }}-${{ values.name }}
+  title: ${{ values.name }} (${{ values.namespace }})
+  description: Runs ${{ values.image }}
+  tags: [kubernetes, ${{ values.environment }}]
+spec:
+  type: scheduled-job
+  owner: ${{ values.ownerRef }}
+  environment: ${{ values.environment }}
+  application: ${{ values.name }}
+  namespace: ${{ values.namespace }}
+  directory: ${{ values.directory }}
+  # The template "Change an application" starts from these values.
+  settings:
+    image: ${{ values.image | dump }}
+    command: ${{ (values.command or "") | dump }}
+    schedule: ${{ values.schedule | dump }}
+    timeZone: ${{ values.timeZone | dump }}
+    maxMinutes: ${{ values.maxMinutes | dump }}
+    size: ${{ values.size | dump }}
+  {%- if values.component %}
+  dependencyOf:
+    - ${{ values.component }}
+  {%- endif %}
+  files:
+    - ${{ values.directory }}/${{ values.name }}.yaml
+    - catalog/${{ values.environment }}/app-${{ values.namespace }}-${{ values.name }}.yaml

@@ -4,9 +4,15 @@
 
 - A form asks only what a developer knows: name, purpose, environment, size. Encryption, backups, access and tags belong to `infrastructure/modules`.
 - Every resource writes a `kind: Resource` entity into `catalog/`, and `spec.files` lists all its files including the entity. "Remove a resource" deletes exactly that list.
+- Templates that start from something existing (access, secrets, changes) read its entity with `catalog:fetch`. AWS entities have `spec.module`, the name in Terraform. Applications have `spec.application`, `namespace`, `directory` and `settings`, the answers of their form.
+- `templates/change-application/files/<type>` is a copy of the `files` of the template that creates this type. Change both, the tests compare them. A new question of such a form goes into `settings` too.
+- `dependsOn` and `dependencyOf` between resources are checked by `scripts/check.mjs`: both must exist and be in one environment.
+- `examples/resources.yaml` is the output of the tests. When entities change, copy the new ones from `tests/out`, restart the app and run the tests again.
+- Names of applications and namespaces have at most 20 characters, together they must fit into the 63 of an entity name.
 - One resource is one or more files of its own. Never edit a shared file from a template, two requests would conflict.
 - `environment.parameters.infraRepo` decides between the pull request and only showing the files. Keep both steps in every template.
 - User text goes into YAML only through `| dump`. In Terraform it appears only in the first comment line, the form forbids line breaks and backslashes.
+- Do not use `minItems` with `MultiEntityPicker`: the form adds an empty item that does not pass its own check.
 - Do not use `const` in a form for a confirmation: the form fills it in by itself.
 - Files with their own `${{ }}`, such as workflows, go through `copyWithoutTemplating`.
 - `scripts/review.mjs` decides what is merged without a person. When a module call or a kind changes, update it and `tests/scripts.test.mjs`. It must stay an allow list.

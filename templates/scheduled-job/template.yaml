@@ -1,0 +1,135 @@
+apiVersion: scaffolder.backstage.io/v1beta3
+kind: Template
+metadata:
+  name: scheduled-job
+  title: Scheduled job
+  description: Runs a container at set times, for example a nightly report
+  tags: [kubernetes, schedule]
+spec:
+  owner: group:default/platform
+  type: kubernetes
+  parameters:
+    - title: Job
+      required: [name, namespace, image]
+      properties:
+        name:
+          title: Name
+          type: string
+          description: Name of the application in the cluster. Small letters, digits and hyphens
+          pattern: ^[a-z][a-z0-9]*(-[a-z0-9]+)*$
+          minLength: 2
+          maxLength: 20
+          ui:placeholder: nightly-report
+          ui:autofocus: true
+        namespace:
+          title: Where to run
+          type: string
+          description: A namespace from the catalog, it also defines the environment
+          ui:field: EntityPicker
+          ui:options:
+            allowArbitraryValues: false
+            catalogFilter:
+              kind: Resource
+              spec.type: kubernetes-namespace
+        image:
+          title: Container image
+          type: string
+          description: With a tag, for example ghcr.io/acme/orders:1.4.0
+          pattern: ^[a-z0-9][a-z0-9._/:-]*(:[A-Za-z0-9._-]+|@sha256:[a-f0-9]{64})$
+        command:
+          title: Command
+          type: string
+          description: Optional, runs in sh, for example node report.js. Without it the image runs its own command
+          pattern: ^[^\r\n]+$
+    - title: Time and size
+      required: [schedule, timeZone, size, maxMinutes]
+      properties:
+        schedule:
+          title: When
+          type: string
+          enum: ['*/15 * * * *', '0 * * * *', '0 3 * * *', '0 3 * * 1', '0 3 1 * *']
+          enumNames: [Every 15 minutes, Every hour, Every night at 3, On Mondays at 3, On the first day of a month at 3]
+          default: 0 3 * * *
+        timeZone:
+          title: Time zone
+          type: string
+          enum: [Etc/UTC, Europe/London, Europe/Berlin, America/New_York, America/Los_Angeles, Asia/Tokyo]
+          default: Etc/UTC
+        maxMinutes:
+          title: Stop it after
+          type: integer
+          enum: [10, 60, 360]
+          enumNames: [10 minutes, An hour, 6 hours]
+          default: 60
+        size:
+          title: Size
+          type: string
+          enum: [small, medium, large]
+          enumNames: ['Small: 0.1 CPU, 128 MB of memory', 'Medium: 0.25 CPU, 512 MB of memory', 'Large: 1 CPU, 1 GB of memory']
+          default: small
+        component:
+          title: Which service is it
+          type: string
+          description: Optional, links the deployment to the service in the catalog
+          ui:field: EntityPicker
+          ui:options:
+            catalogFilter:
+              kind: Component
+  steps:
+    - id: namespace
+      name: Find the namespace
+      action: catalog:fetch
+      input:
+        entityRef: ${{ parameters.namespace }}
+    - id: files
+      name: Prepare the manifests
+      action: fetch:template
+      input:
+        url: ./files
+        values:
+          name: ${{ parameters.name }}
+          description: Runs ${{ parameters.image }}
+          namespace: ${{ steps.namespace.output.entity.spec.namespace }}
+          directory: ${{ steps.namespace.output.entity.spec.directory }}
+          environment: ${{ steps.namespace.output.entity.spec.environment }}
+          owner: "${{ steps.namespace.output.entity.spec.owner | parseEntityRef({ defaultKind: 'group' }) | pick('name') }}"
+          ownerRef: ${{ steps.namespace.output.entity.spec.owner }}
+          image: ${{ parameters.image }}
+          size: ${{ parameters.size }}
+          command: ${{ parameters.command }}
+          schedule: ${{ parameters.schedule }}
+          timeZone: ${{ parameters.timeZone }}
+          maxMinutes: ${{ parameters.maxMinutes }}
+          component: ${{ parameters.component }}
+    # Without scaffolder.defaultEnvironment.parameters.infraRepo in the config the run only shows the files.
+    - id: show
+      name: Show the files
+      if: ${{ not environment.parameters.infraRepo }}
+      action: debug:log
+      input:
+        message: No infrastructure repository is set, these files would go into a pull request
+        listWorkspace: with-contents
+    - id: pull-request
+      name: Open a pull request
+      if: ${{ environment.parameters.infraRepo }}
+      action: publish:github:pull-request
+      input:
+        repoUrl: ${{ environment.parameters.infraRepo }}
+        branchName: portal/app-${{ steps.namespace.output.entity.spec.namespace }}-${{ parameters.name }}
+        title: Run ${{ parameters.name }} in ${{ steps.namespace.output.entity.spec.namespace }}
+        description: |
+          Image: `${{ parameters.image }}`
+
+          Requested by ${{ user.ref }} in the developer portal.
+  output:
+    links:
+      - title: Pull request
+        if: ${{ environment.parameters.infraRepo }}
+        url: ${{ steps['pull-request'].output.remoteUrl }}
+    text:
+      - title: What is next
+        content: |
+          After the merge Argo CD creates the job in ${{ steps.namespace.output.entity.spec.namespace }}.
+          To release a new version, use the template "Change an application".
+          If a run is not finished when the next one is due, the next one is skipped. A failed run is repeated twice.
+          The container runs without root rights and can write only to /tmp.

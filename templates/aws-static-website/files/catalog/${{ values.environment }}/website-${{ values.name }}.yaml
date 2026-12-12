@@ -1,0 +1,20 @@
+apiVersion: backstage.io/v1alpha1
+kind: Resource
+metadata:
+  name: website-${{ values.environment }}-${{ values.name }}
+  title: ${{ values.name }} (Static website, ${{ values.environment }})
+  description: ${{ values.description | dump }}
+  tags: [aws, website, ${{ values.environment }}]
+spec:
+  type: static-website
+  owner: ${{ values.ownerRef }}
+  environment: ${{ values.environment }}
+  # Other files refer to it as module.<name>.
+  module: website-${{ values.name }}
+  {%- if values.component %}
+  dependencyOf:
+    - ${{ values.component }}
+  {%- endif %}
+  files:
+    - aws/${{ values.environment }}/website-${{ values.name }}.tf
+    - catalog/${{ values.environment }}/website-${{ values.name }}.yaml

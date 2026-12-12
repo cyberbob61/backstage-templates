@@ -1,0 +1,41 @@
+variable "environment" {
+  type = string
+}
+
+variable "owner" {
+  type        = string
+  description = "Team that owns the application."
+}
+
+variable "cluster" {
+  type        = string
+  description = "Name of the EKS cluster. It needs the Pod Identity Agent add-on."
+}
+
+variable "namespace" {
+  type = string
+}
+
+variable "application" {
+  type        = string
+  description = "Name of the application, its service account has the same name."
+}
+
+variable "write" {
+  type        = bool
+  description = "Also change data, not only read it."
+  default     = false
+}
+
+variable "grants" {
+  type        = list(object({ type = string, arn = string }))
+  description = "The outputs \"access\" of the resources."
+  validation {
+    condition     = length(var.grants) > 0
+    error_message = "Choose at least one resource."
+  }
+  validation {
+    condition     = alltrue([for g in var.grants : contains(["s3-bucket", "sqs-queue", "dynamodb-table", "secret"], g.type)])
+    error_message = "Unknown type of resource."
+  }
+}

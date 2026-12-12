@@ -106,4 +106,4 @@ spec:
       - title: What is next
         content: |
           After the merge Terraform creates the bucket and it appears in the catalog.
-          It is private: give your service access through its IAM role.
+          It is private. Use the template "Access to AWS resources" to connect an application.

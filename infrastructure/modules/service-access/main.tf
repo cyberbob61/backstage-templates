@@ -1,0 +1,69 @@
+locals {
+  full_name = "${var.namespace}-${var.application}"
+  # Names of roles are limited to 64 characters.
+  role_name = length(local.full_name) <= 64 ? local.full_name : "${substr(local.full_name, 0, 55)}-${substr(md5(local.full_name), 0, 8)}"
+  tags = {
+    Name        = local.full_name
+    Environment = var.environment
+    Owner       = var.owner
+    ManagedBy   = "terraform"
+  }
+
+  read = {
+    s3-bucket      = ["s3:ListBucket", "s3:GetObject"]
+    sqs-queue      = ["sqs:ReceiveMessage", "sqs:DeleteMessage", "sqs:ChangeMessageVisibility", "sqs:GetQueueAttributes", "sqs:GetQueueUrl"]
+    dynamodb-table = ["dynamodb:DescribeTable", "dynamodb:GetItem", "dynamodb:BatchGetItem", "dynamodb:Query", "dynamodb:Scan"]
+    secret         = ["secretsmanager:DescribeSecret", "secretsmanager:GetSecretValue"]
+  }
+  write = {
+    s3-bucket      = ["s3:PutObject", "s3:DeleteObject"]
+    sqs-queue      = ["sqs:SendMessage"]
+    dynamodb-table = ["dynamodb:PutItem", "dynamodb:UpdateItem", "dynamodb:DeleteItem", "dynamodb:BatchWriteItem"]
+    secret         = []
+  }
+  # Files of a bucket and indexes of a table have their own addresses.
+  nested = { s3-bucket = "/*", dynamodb-table = "/index/*" }
+}
+
+data "aws_iam_policy_document" "this" {
+  dynamic "statement" {
+    for_each = var.grants
+    content {
+      actions = concat(local.read[statement.value.type], var.write ? local.write[statement.value.type] : [])
+      resources = concat(
+        [statement.value.arn],
+        contains(keys(local.nested), statement.value.type) ? ["${statement.value.arn}${local.nested[statement.value.type]}"] : [],
+      )
+    }
+  }
+}
+
+data "aws_iam_policy_document" "trust" {
+  statement {
+    actions = ["sts:AssumeRole", "sts:TagSession"]
+    principals {
+      type        = "Service"
+      identifiers = ["pods.eks.amazonaws.com"]
+    }
+  }
+}
+
+resource "aws_iam_role" "this" {
+  name               = local.role_name
+  assume_role_policy = data.aws_iam_policy_document.trust.json
+  tags               = local.tags
+}
+
+resource "aws_iam_role_policy" "this" {
+  name   = "access"
+  role   = aws_iam_role.this.id
+  policy = data.aws_iam_policy_document.this.json
+}
+
+resource "aws_eks_pod_identity_association" "this" {
+  cluster_name    = var.cluster
+  namespace       = var.namespace
+  service_account = var.application
+  role_arn        = aws_iam_role.this.arn
+  tags            = local.tags
+}

@@ -3,12 +3,23 @@ kind: Resource
 metadata:
   name: app-${{ values.namespace }}-${{ values.name }}
   title: ${{ values.name }} (${{ values.namespace }})
-  description: ${{ values.description | dump }}
+  description: Runs ${{ values.image }}
   tags: [kubernetes, ${{ values.environment }}]
 spec:
   type: deployment
   owner: ${{ values.ownerRef }}
   environment: ${{ values.environment }}
+  application: ${{ values.name }}
+  namespace: ${{ values.namespace }}
+  directory: ${{ values.directory }}
+  # The template "Change an application" starts from these values.
+  settings:
+    image: ${{ values.image | dump }}
+    port: ${{ values.port | dump }}
+    healthPath: ${{ values.healthPath | dump }}
+    size: ${{ values.size | dump }}
+    maxReplicas: ${{ values.maxReplicas | dump }}
+    public: ${{ values.public | dump }}
   {%- if values.component %}
   dependencyOf:
     - ${{ values.component }}

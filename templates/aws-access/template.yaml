@@ -1,0 +1,99 @@
+apiVersion: scaffolder.backstage.io/v1beta3
+kind: Template
+metadata:
+  name: aws-access
+  title: Access to AWS resources
+  description: Lets an application use buckets, queues, tables and databases without any keys
+  tags: [aws, access]
+spec:
+  owner: group:default/platform
+  type: aws
+  parameters:
+    - title: Access
+      required: [application, resources]
+      properties:
+        application:
+          title: Application
+          type: string
+          description: Who gets the access
+          ui:field: EntityPicker
+          ui:options:
+            allowArbitraryValues: false
+            catalogFilter:
+              kind: Resource
+              spec.type: [deployment, worker, scheduled-job]
+        resources:
+          title: Resources
+          type: array
+          description: Choose everything the application needs. A new request replaces the previous list
+          items:
+            type: string
+          ui:field: MultiEntityPicker
+          ui:options:
+            allowArbitraryValues: false
+            catalogFilter:
+              kind: Resource
+              spec.type: [s3-bucket, sqs-queue, dynamodb-table, postgres, secret, static-website]
+        write:
+          title: Also change data
+          type: boolean
+          default: false
+          description: Without it the application can only read files and tables and take messages from queues
+  steps:
+    - id: application
+      name: Find the application
+      action: catalog:fetch
+      input:
+        entityRef: ${{ parameters.application }}
+    - id: resources
+      name: Find the resources
+      action: catalog:fetch
+      input:
+        entityRefs: ${{ parameters.resources }}
+    - id: files
+      name: Prepare the Terraform file
+      action: fetch:template
+      input:
+        url: ./files
+        values:
+          name: ${{ steps.application.output.entity.spec.application }}
+          namespace: ${{ steps.application.output.entity.spec.namespace }}
+          directory: ${{ steps.application.output.entity.spec.directory }}
+          environment: ${{ steps.application.output.entity.spec.environment }}
+          owner: "${{ steps.application.output.entity.spec.owner | parseEntityRef({ defaultKind: 'group' }) | pick('name') }}"
+          ownerRef: ${{ steps.application.output.entity.spec.owner }}
+          application: ${{ parameters.application }}
+          references: ${{ parameters.resources }}
+          resources: ${{ steps.resources.output.entities }}
+          write: ${{ parameters.write }}
+    # Without scaffolder.defaultEnvironment.parameters.infraRepo in the config the run only shows the files.
+    - id: show
+      name: Show the files
+      if: ${{ not environment.parameters.infraRepo }}
+      action: debug:log
+      input:
+        message: No infrastructure repository is set, these files would go into a pull request
+        listWorkspace: with-contents
+    - id: pull-request
+      name: Open a pull request
+      if: ${{ environment.parameters.infraRepo }}
+      action: publish:github:pull-request
+      input:
+        repoUrl: ${{ environment.parameters.infraRepo }}
+        branchName: portal/access-${{ steps.application.output.entity.spec.namespace }}-${{ steps.application.output.entity.spec.application }}-${{ context.task.id | truncate(8, true, '') }}
+        title: Give ${{ steps.application.output.entity.spec.application }} in ${{ steps.application.output.entity.spec.namespace }} access to AWS
+        description: |
+          Resources: ${{ parameters.resources | join(', ') }}
+
+          Requested by ${{ user.ref }} in the developer portal.
+  output:
+    links:
+      - title: Pull request
+        if: ${{ environment.parameters.infraRepo }}
+        url: ${{ steps['pull-request'].output.remoteUrl }}
+    text:
+      - title: What is next
+        content: |
+          A person checks this request. After the merge restart the application, then the AWS SDK finds the access by itself.
+          Access to a database means access to the secret with its password.
+          The application and the resources must be in the same environment, the checks of the pull request look at that.

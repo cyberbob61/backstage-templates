@@ -1,0 +1,97 @@
+apiVersion: scaffolder.backstage.io/v1beta3
+kind: Template
+metadata:
+  name: aws-secret
+  title: Secret
+  description: A place for passwords and keys of other services. The value never goes through the portal
+  tags: [aws, secret]
+spec:
+  owner: group:default/platform
+  type: aws
+  parameters:
+    - title: Secret
+      required: [name, description, environment]
+      properties:
+        name:
+          title: Name
+          type: string
+          description: Name of the secret. Small letters, digits and hyphens
+          pattern: ^[a-z][a-z0-9]*(-[a-z0-9]+)*$
+          minLength: 2
+          maxLength: 30
+          ui:placeholder: payment-keys
+          ui:autofocus: true
+        description:
+          title: What is it for
+          type: string
+          maxLength: 200
+          pattern: ^[^\\\r\n]+$
+        environment:
+          title: Environment
+          type: string
+          enum: [dev, prod]
+          enumNames: [Development, Production]
+          default: dev
+    - title: Owner
+      required: [owner]
+      properties:
+        owner:
+          title: Owner
+          type: string
+          description: The team that answers for it
+          ui:field: OwnerPicker
+          ui:options:
+            catalogFilter:
+              kind: Group
+        component:
+          title: Which service uses it
+          type: string
+          description: Optional, shows the connection in the catalog
+          ui:field: EntityPicker
+          ui:options:
+            catalogFilter:
+              kind: Component
+  steps:
+    - id: files
+      name: Prepare the Terraform file
+      action: fetch:template
+      input:
+        url: ./files
+        values:
+          name: ${{ parameters.name }}
+          description: ${{ parameters.description }}
+          environment: ${{ parameters.environment }}
+          owner: ${{ parameters.owner | parseEntityRef | pick('name') }}
+          ownerRef: ${{ parameters.owner }}
+          component: ${{ parameters.component }}
+    # Without scaffolder.defaultEnvironment.parameters.infraRepo in the config the run only shows the files.
+    - id: show
+      name: Show the files
+      if: ${{ not environment.parameters.infraRepo }}
+      action: debug:log
+      input:
+        message: No infrastructure repository is set, these files would go into a pull request
+        listWorkspace: with-contents
+    - id: pull-request
+      name: Open a pull request
+      if: ${{ environment.parameters.infraRepo }}
+      action: publish:github:pull-request
+      input:
+        repoUrl: ${{ environment.parameters.infraRepo }}
+        branchName: portal/secret-${{ parameters.environment }}-${{ parameters.name }}
+        title: Add Secret ${{ parameters.name }} to ${{ parameters.environment }}
+        description: |
+          ${{ parameters.description }}
+
+          Requested by ${{ user.ref }} in the developer portal.
+  output:
+    links:
+      - title: Pull request
+        if: ${{ environment.parameters.infraRepo }}
+        url: ${{ steps['pull-request'].output.remoteUrl }}
+    text:
+      - title: What is next
+        content: |
+          After the merge Terraform creates an empty secret.
+          Open it in AWS Secrets Manager and add the values as key and value pairs. Do not send them in chats or put them into Git.
+          Then use the template "Connect a secret" to pass the values to an application.

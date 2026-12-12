@@ -1,0 +1,20 @@
+apiVersion: backstage.io/v1alpha1
+kind: Resource
+metadata:
+  name: dynamodb-${{ values.environment }}-${{ values.name }}
+  title: ${{ values.name }} (DynamoDB table, ${{ values.environment }})
+  description: ${{ values.description | dump }}
+  tags: [aws, dynamodb, ${{ values.environment }}]
+spec:
+  type: dynamodb-table
+  owner: ${{ values.ownerRef }}
+  environment: ${{ values.environment }}
+  # Other files refer to it as module.<name>.
+  module: dynamodb-${{ values.name }}
+  {%- if values.component %}
+  dependencyOf:
+    - ${{ values.component }}
+  {%- endif %}
+  files:
+    - aws/${{ values.environment }}/dynamodb-${{ values.name }}.tf
+    - catalog/${{ values.environment }}/dynamodb-${{ values.name }}.yaml

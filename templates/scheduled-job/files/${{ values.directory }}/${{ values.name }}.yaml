@@ -1,0 +1,66 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: ${{ values.name }}
+  namespace: ${{ values.namespace }}
+automountServiceAccountToken: false
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: ${{ values.name }}
+  namespace: ${{ values.namespace }}
+  labels: &labels
+    app.kubernetes.io/name: ${{ values.name }}
+    platform/owner: ${{ values.owner }}
+spec:
+  schedule: ${{ values.schedule | dump }}
+  timeZone: ${{ values.timeZone }}
+  concurrencyPolicy: Forbid
+  # A run that could not start in time is skipped, for example after a long outage.
+  startingDeadlineSeconds: 600
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      activeDeadlineSeconds: ${{ values.maxMinutes * 60 }}
+      template:
+        metadata:
+          labels: *labels
+        spec:
+          serviceAccountName: ${{ values.name }}
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            fsGroup: 10001
+            seccompProfile:
+              type: RuntimeDefault
+          restartPolicy: Never
+          containers:
+            - name: app
+              image: ${{ values.image | dump }}
+              {%- if values.command %}
+              command: ["sh", "-c", ${{ values.command | dump }}]
+              {%- endif %}
+              # Values from the template "Connect a secret", if there are any.
+              envFrom:
+                - secretRef:
+                    name: ${{ values.name }}-secrets
+                    optional: true
+              resources:
+                requests:
+                  cpu: ${{ { small: "100m", medium: "250m", large: "1" }[values.size] | dump }}
+                  memory: &memory ${{ { small: "128Mi", medium: "512Mi", large: "1Gi" }[values.size] }}
+                limits:
+                  memory: *memory
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: [ALL]
+              volumeMounts:
+                - name: tmp
+                  mountPath: /tmp
+          volumes:
+            - name: tmp
+              emptyDir: {}

@@ -9,6 +9,8 @@ spec:
   type: postgres
   owner: ${{ values.ownerRef }}
   environment: ${{ values.environment }}
+  # Other files refer to it as module.<name>.
+  module: postgres-${{ values.name }}
   {%- if values.component %}
   dependencyOf:
     - ${{ values.component }}

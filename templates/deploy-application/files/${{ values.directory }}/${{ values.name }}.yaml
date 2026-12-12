@@ -1,3 +1,10 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: ${{ values.name }}
+  namespace: ${{ values.namespace }}
+automountServiceAccountToken: false
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -14,6 +21,7 @@ spec:
     metadata:
       labels: *labels
     spec:
+      serviceAccountName: ${{ values.name }}
       automountServiceAccountToken: false
       securityContext:
         runAsNonRoot: true
@@ -37,6 +45,11 @@ spec:
           env:
             - name: PORT
               value: "${{ values.port }}"
+          # Values from the template "Connect a secret", if there are any.
+          envFrom:
+            - secretRef:
+                name: ${{ values.name }}-secrets
+                optional: true
           resources:
             requests:
               cpu: ${{ { small: "100m", medium: "250m", large: "1" }[values.size] | dump }}

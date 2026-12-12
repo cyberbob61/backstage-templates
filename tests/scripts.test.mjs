@@ -33,7 +33,7 @@ beforeEach(() => {
 after(() => rmSync(dir, { recursive: true, force: true }));
 
 test('small dev resources are simple', () => {
-  add('aws/dev/s3-order-files.tf', 'aws/dev/postgres-orders.tf', 'aws/dev/sqs-order-events.tf', 'kubernetes/dev/payments', 'kubernetes/dev/demo/orders-api.yaml', 'kubernetes/preview/new-checkout', 'catalog/preview/new-checkout.yaml');
+  add('aws/dev/s3-order-files.tf', 'aws/dev/postgres-orders.tf', 'aws/dev/sqs-order-events.tf', 'aws/dev/dynamodb-sessions.tf', 'aws/dev/cache-sessions.tf', 'aws/dev/secret-payment-keys.tf', 'kubernetes/dev/demo/mailer.yaml', 'kubernetes/dev/demo/nightly-report.yaml', 'kubernetes/dev/payments', 'kubernetes/dev/demo/orders-api.yaml', 'kubernetes/preview/new-checkout', 'catalog/preview/new-checkout.yaml');
   const result = review();
   assert.equal(result.stdout.trim(), 'simple', result.stderr);
 });
@@ -50,6 +50,9 @@ const edits = {
   'an extra block': ['aws/dev/s3-order-files.tf', t => `${t}\nresource "aws_iam_user" "x" {\n  name = "x"\n}\n`],
   'a block before the module': ['aws/dev/s3-order-files.tf', t => `data "external" "x" {\n}\n${t}`],
   'an expression': ['aws/dev/s3-order-files.tf', t => t.replace('"order-files"', '"${file(\'x\')}"')],
+  'access to data': ['aws/dev/access-demo-dev-orders-api.tf', t => `${t}\n`],
+  'a connected secret': ['kubernetes/dev/demo/orders-api-secrets.yaml', t => `${t}\n`],
+  'a role in AWS': ['kubernetes/dev/demo/orders-api.yaml', t => t.replace('  namespace: demo-dev\n', '  namespace: demo-dev\n  annotations:\n    eks.amazonaws.com/role-arn: arn:aws:iam::1:role/x\n')],
   'a workflow': ['.github/workflows/check.yml', t => `${t}\n`],
   'admin rights': ['kubernetes/dev/payments/namespace.yaml', t => t.replace('  name: edit', '  name: cluster-admin')],
   'weaker pod security': ['kubernetes/dev/payments/namespace.yaml', t => t.replace('enforce: restricted', 'enforce: privileged')],
@@ -74,6 +77,21 @@ test('the namespace must outlive its applications', () => {
   rmSync(join(dir, 'kubernetes/dev/demo/namespace.yaml'));
   rmSync(join(dir, 'catalog/dev/namespace-demo.yaml'));
   assert.match(script('check.mjs').stderr, /Remove the applications/);
+});
+
+test('a resource must outlive the access to it', () => {
+  const files = ['aws/dev/s3-order-files.tf', 'catalog/dev/s3-order-files.yaml'];
+  add('kubernetes/dev', 'catalog/dev', 'aws/dev');
+  assert.equal(script('check.mjs').status, 0);
+  files.forEach(f => rmSync(join(dir, f)));
+  assert.match(script('check.mjs').stderr, /access-demo-dev-orders-api.yaml: needs s3-dev-order-files/);
+});
+
+test('access does not cross environments', () => {
+  add('kubernetes/dev', 'catalog/dev', 'aws/dev');
+  const file = join(dir, 'catalog/dev/s3-order-files.yaml');
+  writeFileSync(file, readFileSync(file, 'utf8').replace('environment: dev', 'environment: prod'));
+  assert.match(script('check.mjs').stderr, /another environment/);
 });
 
 test('only expired previews are deleted', () => {

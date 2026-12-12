@@ -9,8 +9,17 @@ spec:
     - ./templates/new-service/template.yaml
     - ./templates/kubernetes-namespace/template.yaml
     - ./templates/deploy-application/template.yaml
+    - ./templates/background-worker/template.yaml
+    - ./templates/scheduled-job/template.yaml
+    - ./templates/change-application/template.yaml
+    - ./templates/connect-secret/template.yaml
     - ./templates/preview-environment/template.yaml
     - ./templates/aws-s3-bucket/template.yaml
     - ./templates/aws-postgresql/template.yaml
     - ./templates/aws-sqs-queue/template.yaml
+    - ./templates/aws-dynamodb-table/template.yaml
+    - ./templates/aws-cache/template.yaml
+    - ./templates/aws-static-website/template.yaml
+    - ./templates/aws-secret/template.yaml
+    - ./templates/aws-access/template.yaml
     - ./templates/remove-resource/template.yaml

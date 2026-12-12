@@ -24,6 +24,8 @@ locals {
   environment = "dev"
   # Goes first in the names, S3 names must be unique across all of AWS.
   prefix = "CHANGE-ME"
+  # EKS cluster with the applications of this environment.
+  cluster = "dev"
   network = {
     vpc_id     = data.aws_vpc.this.id
     vpc_cidr   = data.aws_vpc.this.cidr_block

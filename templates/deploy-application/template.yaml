@@ -18,7 +18,7 @@ spec:
           description: Name of the application in the cluster. Small letters, digits and hyphens
           pattern: ^[a-z][a-z0-9]*(-[a-z0-9]+)*$
           minLength: 2
-          maxLength: 30
+          maxLength: 20
           ui:placeholder: orders-api
           ui:autofocus: true
         namespace:
@@ -134,5 +134,5 @@ spec:
       - title: What is next
         content: |
           After the merge Argo CD starts the application in ${{ steps.namespace.output.entity.spec.namespace }}.
-          To release a new version, change the image in the same file.
+          To release a new version, use the template "Change an application".
           The container runs without root rights and can write only to /tmp.
