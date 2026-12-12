@@ -146,3 +146,49 @@ spec:
   files:
     - aws/dev/secret-payment-keys.tf
     - catalog/dev/secret-payment-keys.yaml
+---
+apiVersion: backstage.io/v1alpha1
+kind: Resource
+metadata:
+  name: lambda-dev-prices
+  title: prices (Lambda, dev)
+  description: "Prices with discounts"
+  tags: [aws, lambda, dev]
+spec:
+  type: lambda-api
+  owner: group:default/platform
+  environment: dev
+  # Other files refer to it as module.<name>.
+  module: lambda-prices
+  application: prices
+  namespace: lambda-dev
+  dependencyOf:
+    - component:default/prices
+  files:
+    - aws/dev/lambda-prices.tf
+    - catalog/dev/lambda-prices.yaml
+---
+apiVersion: backstage.io/v1alpha1
+kind: Resource
+metadata:
+  name: ecs-dev-billing
+  title: billing (ECS, dev)
+  tags: [aws, ecs, dev]
+spec:
+  type: ecs-service
+  owner: group:default/platform
+  environment: dev
+  # Other files refer to it as module.<name>.
+  module: ecs-billing
+  application: billing
+  namespace: ecs-dev
+  # The answers of the form, "Change an application" starts from them.
+  settings:
+    image: "ghcr.io/acme/orders:1.4.0"
+    port: 8080
+    healthPath: "/healthz"
+    size: small
+    maxReplicas: 3
+  files:
+    - aws/dev/ecs-billing.tf
+    - catalog/dev/ecs-billing.yaml

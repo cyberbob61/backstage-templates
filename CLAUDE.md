@@ -6,6 +6,9 @@
 - Every resource writes a `kind: Resource` entity into `catalog/`, and `spec.files` lists all its files including the entity. "Remove a resource" deletes exactly that list.
 - Templates that start from something existing (access, secrets, changes) read its entity with `catalog:fetch`. AWS entities have `spec.module`, the name in Terraform. Applications have `spec.application`, `namespace`, `directory` and `settings`, the answers of their form.
 - `templates/change-application/files/<type>` is a copy of the `files` of the template that creates this type. Change both, the tests compare them. A new question of such a form goes into `settings` too.
+- Applications in ECS and Lambda have their own role, `service-access` only adds rights to it (output `role_name`). Their `spec.namespace` is `ecs-<environment>` or `lambda-<environment>` and only makes names unique.
+- `aws-lambda-api` writes two folders: `service` for a new repository and `infrastructure` for the pull request. Terraform creates the function with a stub, the workflow of the service replaces the code, so the module ignores changes of it. The workflow gets the name of the function from the name of the role: keep `<function>-deploy`.
+- A switch that nobody touched can be missing from the values. Write `"true" if values.x else "false"` in Terraform.
 - `dependsOn` and `dependencyOf` between resources are checked by `scripts/check.mjs`: both must exist and be in one environment.
 - `examples/resources.yaml` is the output of the tests. When entities change, copy the new ones from `tests/out`, restart the app and run the tests again.
 - Names of applications and namespaces have at most 20 characters, together they must fit into the 63 of an entity name.

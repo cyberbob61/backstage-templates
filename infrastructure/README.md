@@ -17,14 +17,16 @@ Everything that people order in the developer portal. The portal opens a pull re
 3. Create two IAM roles for GitHub Actions ([how to](https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-in-aws)): a read-only one for plans and one that creates resources. Put their ARNs into the repository variable `AWS_PLAN_ROLE` and the environment variable `AWS_APPLY_ROLE`.
 4. Create the GitHub environments `dev` and `prod`, and add required reviewers to `prod`.
 5. Install [External Secrets Operator](https://external-secrets.io) and the EKS Pod Identity Agent in the clusters, then apply `argocd/secret-store.yaml`. Only the templates with secrets and access to AWS need them.
-6. Register the clusters in Argo CD as `dev`, `prod` and `preview`, then apply `argocd/applications.yaml`. Put the label `platform/ingress: "true"` on the namespace of your ingress controller.
-7. Protect the `main` branch and require the Check workflow.
+6. Only for applications in ECS: create an ECS cluster and an Application Load Balancer with an HTTPS listener on port 443, point `*.<domain>` to it, and write their names and the domain into `ecs` in `aws/*/settings.tf`. A private registry such as `ghcr.io` also needs a secret with its login ([how to](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/private-auth.html)).
+7. Only for static websites and Lambda: the GitHub OIDC provider from step 3 must be in the same AWS account, their repositories use it to upload files and code.
+8. Register the clusters in Argo CD as `dev`, `prod` and `preview`, then apply `argocd/applications.yaml`. Put the label `platform/ingress: "true"` on the namespace of your ingress controller.
+9. Protect the `main` branch and require the Check workflow.
 
-Without steps 2 to 6 the portal can already open pull requests, but nothing is created.
+Without steps 2 to 8 the portal can already open pull requests, but nothing is created.
 
 ## Merge without waiting
 
-Small new resources in `dev` and `preview` can be merged automatically. `scripts/review.mjs` decides which ones are simple: only new files, only calls of the listed modules, no large sizes. Access to data, connected secrets, public websites and changes of existing resources always wait for a person. Anyone who can open the portal can order for any team, so keep this in mind before you turn it on. The steps to turn it on are in `.github/workflows/auto-merge.yml`.
+Small new resources in `dev` and `preview` can be merged automatically. `scripts/review.mjs` decides which ones are simple: only new files, only calls of the listed modules, no large sizes. Access to data, connected secrets, public websites, Lambda, ECS and changes of existing resources always wait for a person. Anyone who can open the portal can order for any team, so keep this in mind before you turn it on. The steps to turn it on are in `.github/workflows/auto-merge.yml`.
 
 ## Delete
 

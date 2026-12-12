@@ -45,6 +45,14 @@ const cases = [
   ['change-application', { application: 'resource:default/app-demo-dev-nightly-report' }, join(out, 'same')],
   ['change-application', { application: 'resource:default/app-demo-dev-orders-api', image: 'ghcr.io/acme/orders:1.5.0', size: 'large' }, join(out, 'changed')],
   ['preview-environment', { name: 'new-checkout', ...app, days: 3, owner }, repo],
+  ['aws-lambda-api', { name: 'prices', description: 'Prices with discounts', environment: 'dev', language: 'node', size: 'small', code: 'new', owner }, join(out, 'prices-node')],
+  ['aws-lambda-api', { name: 'search', description, environment: 'dev', language: 'python', size: 'medium', privateNetwork: true, code: 'new', owner }, join(out, 'search-python')],
+  ['aws-lambda-api', { name: 'prices', description, environment: 'prod', language: 'node', size: 'large', code: 'existing', repository: 'acme/prices', component: 'component:default/orders', owner }, join(out, 'prices-prod')],
+  ['aws-ecs-service', { name: 'billing', environment: 'dev', ...app, size: 'small', maxReplicas: 3, owner }, repo],
+  ['aws-access', { application: 'resource:default/lambda-dev-prices', resources: ['resource:default/dynamodb-dev-sessions'], write: true }, repo],
+  ['aws-access', { application: 'resource:default/ecs-dev-billing', resources: ['resource:default/s3-dev-order-files'] }, repo],
+  ['change-application', { application: 'resource:default/ecs-dev-billing' }, join(out, 'same')],
+  ['new-service', { name: 'orders-java', description, language: 'java', owner }, join(out, 'orders-java')],
   ['new-service', { name: 'orders-node', description, language: 'node', owner }, join(out, 'orders-node')],
   ['new-service', { name: 'orders-python', description, language: 'python', owner, system: 'system:default/shop' }, join(out, 'orders-python')],
   ['remove-resource', { resource: demo, reason: 'Not needed', confirm: 'delete' }, join(out, 'removed')],
@@ -74,6 +82,9 @@ for (const [name, values, folder] of cases) {
   console.log(`made  ${name} ${values.name ?? ''}: ${body.directoryContents.length} files`);
 }
 
+// "API on Lambda" makes two folders: the code for a new repository and the files for the infrastructure.
+for (const name of ['prices-node', 'search-python', 'prices-prod']) cpSync(join(out, name, 'infrastructure'), repo, { recursive: true });
+
 const text = (...f) => readFileSync(join(out, ...f), 'utf8');
 // The catalog of the app has the applications from examples/, they must be the ones made here.
 const examples = readFileSync(join(root, 'examples/resources.yaml'), 'utf8').replaceAll('\r\n', '\n').split(/^---\n/m).slice(1);
@@ -82,14 +93,14 @@ for (const example of examples) {
   if (example.trim() !== text('infrastructure', file).trim()) throw new Error(`examples/resources.yaml differs from ${file}`);
 }
 // A change without new values must not change anything.
-for (const f of globSync('**/*.yaml', { cwd: join(out, 'same') })) {
+for (const f of globSync('**/*.{yaml,tf}', { cwd: join(out, 'same') })) {
   if (text('same', f) !== text('infrastructure', f)) throw new Error(`"Change an application" makes a different ${f}`);
 }
 const changed = text('changed', 'kubernetes/dev/demo/orders-api.yaml');
 if (!changed.includes('orders:1.5.0') || !changed.includes('memory: &memory 1Gi')) throw new Error('"Change an application" lost the new values');
 
 // Workflows and code may contain these on purpose.
-const made = globSync(['infrastructure/{aws,catalog,kubernetes}/**/*.{tf,yaml}', 'orders-*/{*.yaml,README.md,package.json}'], { cwd: out });
+const made = globSync(['infrastructure/{aws,catalog,kubernetes}/**/*.{tf,yaml}', 'orders-*/{*.yaml,*.xml,README.md,package.json}', '*/service/{*.yaml,README.md,package.json}'], { cwd: out });
 const unfinished = made.filter(f => /\{%|\$\{\{|\[object|undefined/.test(readFileSync(join(out, f), 'utf8')));
 if (unfinished.length) throw new Error(`Not filled in: ${unfinished}`);
 
@@ -105,5 +116,7 @@ for (const env of ['dev', 'prod']) {
   run(`terraform validate ${env}`, 'terraform', ['validate'], join(repo, 'aws', env));
 }
 run('automatic merge', process.execPath, ['--test', join(root, 'tests/scripts.test.mjs')], root);
-for (const language of ['node', 'python']) run(`image ${language}`, 'docker', ['build', '-q', '-t', `backstage-templates-test-${language}`, '.'], join(out, `orders-${language}`));
+const code = { 'prices-node': ['node:24-alpine', 'npm', 'test'], 'search-python': ['python:3.14-slim', 'python', '-m', 'unittest'] };
+for (const [name, command] of Object.entries(code)) run(`code ${name}`, 'docker', ['run', '--rm', '-v', `${join(out, name, 'service')}:/w:ro`, '-w', '/w', '-e', 'PYTHONDONTWRITEBYTECODE=1', ...command]);
+for (const language of ['node', 'python', 'java']) run(`image ${language}`, 'docker', ['build', '-q', '-t', `backstage-templates-test-${language}`, '.'], join(out, `orders-${language}`));
 console.log('OK');

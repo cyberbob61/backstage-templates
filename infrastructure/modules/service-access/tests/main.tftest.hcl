@@ -47,7 +47,20 @@ run "long_names" {
     application = "a-very-long-name-of-an-application"
   }
   assert {
-    condition     = length(aws_iam_role.this.name) == 64
+    condition     = length(aws_iam_role.this[0].name) == 64
     error_message = "The name of a role must fit into 64 characters"
+  }
+}
+
+run "existing_role" {
+  command = plan
+  variables {
+    cluster   = null
+    namespace = null
+    role      = "acme-dev-orders"
+  }
+  assert {
+    condition     = length(aws_iam_role.this) == 0 && aws_iam_role_policy.this.role == "acme-dev-orders"
+    error_message = "ECS and Lambda keep their own role"
   }
 }

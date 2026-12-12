@@ -23,7 +23,7 @@ spec:
             allowArbitraryValues: false
             catalogFilter:
               kind: Resource
-              spec.type: [deployment, worker, scheduled-job]
+              spec.type: [deployment, worker, scheduled-job, ecs-service, lambda-api]
         resources:
           title: Resources
           type: array
@@ -60,7 +60,8 @@ spec:
         values:
           name: ${{ steps.application.output.entity.spec.application }}
           namespace: ${{ steps.application.output.entity.spec.namespace }}
-          directory: ${{ steps.application.output.entity.spec.directory }}
+          # Applications in ECS and Lambda already have a role.
+          module: "${{ steps.application.output.entity.spec.module or '' }}"
           environment: ${{ steps.application.output.entity.spec.environment }}
           owner: "${{ steps.application.output.entity.spec.owner | parseEntityRef({ defaultKind: 'group' }) | pick('name') }}"
           ownerRef: ${{ steps.application.output.entity.spec.owner }}
@@ -96,6 +97,6 @@ spec:
     text:
       - title: What is next
         content: |
-          A person checks this request. After the merge restart the application, then the AWS SDK finds the access by itself.
+          A person checks this request. After the merge the AWS SDK finds the access by itself, an application in Kubernetes must be restarted once.
           Access to a database means access to the secret with its password.
           The application and the resources must be in the same environment, the checks of the pull request look at that.

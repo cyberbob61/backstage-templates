@@ -10,10 +10,22 @@ variable "owner" {
 variable "cluster" {
   type        = string
   description = "Name of the EKS cluster. It needs the Pod Identity Agent add-on."
+  default     = null
 }
 
 variable "namespace" {
-  type = string
+  type    = string
+  default = null
+}
+
+variable "role" {
+  type        = string
+  description = "Role of an application in ECS or Lambda. Applications in Kubernetes do not need it, they get a new role."
+  default     = null
+  validation {
+    condition     = (var.role == null) == (var.cluster != null && var.namespace != null)
+    error_message = "Set either the role, or the cluster and the namespace."
+  }
 }
 
 variable "application" {

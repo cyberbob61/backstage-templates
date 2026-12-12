@@ -6,6 +6,6 @@ module "sqs-${{ values.name }}" {
   environment = local.environment
   owner       = "${{ values.owner }}"
 
-  fifo               = ${{ values.fifo }}
+  fifo               = ${{ "true" if values.fifo else "false" }}
   processing_seconds = ${{ values.processingSeconds }}
 }

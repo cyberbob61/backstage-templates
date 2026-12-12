@@ -1,0 +1,22 @@
+apiVersion: backstage.io/v1alpha1
+kind: Resource
+metadata:
+  name: lambda-${{ values.environment }}-${{ values.name }}
+  title: ${{ values.name }} (Lambda, ${{ values.environment }})
+  description: ${{ values.description | dump }}
+  tags: [aws, lambda, ${{ values.environment }}]
+spec:
+  type: lambda-api
+  owner: ${{ values.ownerRef }}
+  environment: ${{ values.environment }}
+  # Other files refer to it as module.<name>.
+  module: lambda-${{ values.name }}
+  application: ${{ values.name }}
+  namespace: lambda-${{ values.environment }}
+  {%- if values.component %}
+  dependencyOf:
+    - ${{ values.component }}
+  {%- endif %}
+  files:
+    - aws/${{ values.environment }}/lambda-${{ values.name }}.tf
+    - catalog/${{ values.environment }}/lambda-${{ values.name }}.yaml

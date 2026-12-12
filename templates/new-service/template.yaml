@@ -4,7 +4,7 @@ metadata:
   name: new-service
   title: New service
   description: A repository with a working web service, tests, a container image and a page in the catalog
-  tags: [service, node, python]
+  tags: [service, node, python, java]
 spec:
   owner: group:default/platform
   type: service
@@ -29,8 +29,8 @@ spec:
         language:
           title: Language
           type: string
-          enum: [node, python]
-          enumNames: [Node.js, Python]
+          enum: [node, python, java]
+          enumNames: [Node.js, Python, Java with Spring Boot]
           default: node
     - title: Owner
       required: [owner]
@@ -111,4 +111,4 @@ spec:
       - title: What is next
         content: |
           GitHub Actions tests the code and builds the image `ghcr.io/<organization>/${{ parameters.name }}`.
-          When the image is ready, start it with the template "Deploy an application".
+          When the image is ready, start it with the template "Deploy an application" or "Application in ECS".${{ " Java needs at least the size Medium in Kubernetes." if parameters.language == "java" else "" }}

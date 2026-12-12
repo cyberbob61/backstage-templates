@@ -23,7 +23,7 @@ spec:
             allowArbitraryValues: false
             catalogFilter:
               kind: Resource
-              spec.type: [deployment, worker, scheduled-job]
+              spec.type: [deployment, worker, scheduled-job, ecs-service]
         image:
           title: New image
           type: string
@@ -33,7 +33,8 @@ spec:
           title: New size
           type: string
           enum: [small, medium, large]
-          enumNames: ['Small: 0.1 CPU, 128 MB of memory', 'Medium: 0.25 CPU, 512 MB of memory', 'Large: 1 CPU, 1 GB of memory']
+          enumNames: [Small, Medium, Large]
+          description: 'In Kubernetes 0.1 CPU and 128 MB, 0.25 CPU and 512 MB, or 1 CPU and 1 GB. In ECS 0.25 CPU and 512 MB, 0.5 CPU and 1 GB, or 1 CPU and 2 GB'
         maxReplicas:
           title: Most copies under load
           type: integer
@@ -100,4 +101,4 @@ spec:
       - title: What is next
         content: |
           The pull request shows exactly what changes. Edits made by hand in the same files are replaced.
-          After the merge Argo CD updates the application without a pause. If the new version does not become healthy, the old one keeps working.
+          After the merge Argo CD or Terraform updates the application without a pause. If the new version does not become healthy, the old one keeps working.

@@ -1,0 +1,46 @@
+name: Deploy
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      environment:
+        type: choice
+        options: [dev, prod]
+permissions:
+  contents: read
+  id-token: write
+concurrency: deploy-${{ github.ref }}-${{ inputs.environment || 'dev' }}
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      # ARNs of the roles from the Terraform output. AWS accepts them only from the main branch.
+      ROLE: ${{ inputs.environment == 'prod' && vars.AWS_DEPLOY_ROLE_PROD || inputs.environment != 'prod' && vars.AWS_DEPLOY_ROLE_DEV || '' }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.14'
+      - run: pip install -r requirements.txt
+      - run: python -m unittest
+      - name: Pack the code
+        run: |
+          # The function runs on ARM processors.
+          pip install -r requirements.txt --target build --platform manylinux2014_aarch64 --only-binary=:all:
+          mkdir -p build && cp -r app build/
+          cd build && zip -qr ../function.zip .
+      - uses: aws-actions/configure-aws-credentials@v6
+        if: env.ROLE != '' && github.ref == 'refs/heads/main'
+        with:
+          role-to-assume: ${{ env.ROLE }}
+          aws-region: ${{ vars.AWS_REGION || 'eu-central-1' }}
+      - name: Update the function
+        if: env.ROLE != '' && github.ref == 'refs/heads/main'
+        run: |
+          # The role is called like the function, with "-deploy" at the end.
+          name=${ROLE##*/}
+          name=${name%-deploy}
+          aws lambda update-function-code --function-name "$name" --zip-file fileb://function.zip --query CodeSha256
+          aws lambda wait function-updated-v2 --function-name "$name"

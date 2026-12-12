@@ -9,6 +9,11 @@ ${{ values.description }}
 npm start
 npm test
 ```
+{%- elif values.language == "java" -%}
+```sh
+mvn spring-boot:run
+mvn test
+```
 {%- else -%}
 ```sh
 python -m app

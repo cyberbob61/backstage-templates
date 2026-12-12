@@ -1,5 +1,5 @@
 locals {
-  full_name = "${var.namespace}-${var.application}"
+  full_name = join("-", compact([var.namespace, var.application]))
   # Names of roles are limited to 64 characters.
   role_name = length(local.full_name) <= 64 ? local.full_name : "${substr(local.full_name, 0, 55)}-${substr(md5(local.full_name), 0, 8)}"
   tags = {
@@ -49,6 +49,7 @@ data "aws_iam_policy_document" "trust" {
 }
 
 resource "aws_iam_role" "this" {
+  count              = var.role == null ? 1 : 0
   name               = local.role_name
   assume_role_policy = data.aws_iam_policy_document.trust.json
   tags               = local.tags
@@ -56,14 +57,15 @@ resource "aws_iam_role" "this" {
 
 resource "aws_iam_role_policy" "this" {
   name   = "access"
-  role   = aws_iam_role.this.id
+  role   = var.role == null ? aws_iam_role.this[0].id : var.role
   policy = data.aws_iam_policy_document.this.json
 }
 
 resource "aws_eks_pod_identity_association" "this" {
+  count           = var.role == null ? 1 : 0
   cluster_name    = var.cluster
   namespace       = var.namespace
   service_account = var.application
-  role_arn        = aws_iam_role.this.arn
+  role_arn        = aws_iam_role.this[0].arn
   tags            = local.tags
 }

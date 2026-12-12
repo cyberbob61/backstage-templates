@@ -26,6 +26,13 @@ locals {
   prefix = "CHANGE-ME"
   # EKS cluster with the applications of this environment.
   cluster = "dev"
+  # ECS cluster and Application Load Balancer, only for applications in ECS. Addresses look like <name>.<domain>.
+  ecs = {
+    cluster       = "dev"
+    load_balancer = "dev"
+    domain        = "dev.CHANGE-ME.com"
+    # For a private registry: registry_secret = "<ARN of a secret with its login>"
+  }
   network = {
     vpc_id     = data.aws_vpc.this.id
     vpc_cidr   = data.aws_vpc.this.cidr_block

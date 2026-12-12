@@ -6,6 +6,6 @@ module "s3-${{ values.name }}" {
   environment = local.environment
   owner       = "${{ values.owner }}"
 
-  versioning  = ${{ values.versioning }}
+  versioning  = ${{ "true" if values.versioning else "false" }}
   expire_days = ${{ values.expireDays }}
 }

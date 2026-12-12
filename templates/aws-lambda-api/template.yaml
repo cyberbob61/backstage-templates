@@ -1,0 +1,188 @@
+apiVersion: scaffolder.backstage.io/v1beta3
+kind: Template
+metadata:
+  name: aws-lambda-api
+  title: API on Lambda
+  description: An API without servers. You pay only for requests, a quiet one costs almost nothing
+  tags: [aws, lambda]
+  annotations:
+    create-page/icon: aws-lambda
+spec:
+  owner: group:default/platform
+  type: aws
+  parameters:
+    - title: API
+      required: [name, description, environment, language, size]
+      properties:
+        name:
+          title: Name
+          type: string
+          description: Small letters, digits and hyphens
+          pattern: ^[a-z][a-z0-9]*(-[a-z0-9]+)*$
+          minLength: 2
+          maxLength: 30
+          ui:placeholder: orders-api
+          ui:autofocus: true
+        description:
+          title: What does it do
+          type: string
+          maxLength: 200
+          pattern: ^[^\\\r\n]+$
+        environment:
+          title: Environment
+          type: string
+          enum: [dev, prod]
+          enumNames: [Development, Production]
+          default: dev
+        language:
+          title: Language
+          type: string
+          enum: [node, python]
+          enumNames: [Node.js, Python]
+          default: node
+        size:
+          title: Size
+          type: string
+          description: More memory also means a faster processor
+          enum: [small, medium, large]
+          enumNames: ['Small: 256 MB of memory', 'Medium: 1 GB of memory', 'Large: 2 GB of memory']
+          default: small
+        privateNetwork:
+          title: Connect to the private network, needed for PostgreSQL and the Redis cache
+          type: boolean
+          default: false
+    - title: Code
+      required: [code]
+      properties:
+        code:
+          title: Where is the code
+          type: string
+          enum: [new, existing]
+          enumNames: [Create a repository with an example, It is already in a repository]
+          default: new
+          ui:widget: radio
+      dependencies:
+        code:
+          oneOf:
+            - properties:
+                code:
+                  enum: [new]
+            - required: [repository]
+              properties:
+                code:
+                  enum: [existing]
+                repository:
+                  title: Repository
+                  type: string
+                  description: Its main branch may update the function, for example acme/orders-api
+                  pattern: ^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$
+                component:
+                  title: Which service is it
+                  type: string
+                  description: Optional, links the function to the service in the catalog
+                  ui:field: EntityPicker
+                  ui:options:
+                    catalogFilter:
+                      kind: Component
+    - title: Owner
+      required: [owner]
+      properties:
+        owner:
+          title: Owner
+          type: string
+          description: The team that answers for it
+          ui:field: OwnerPicker
+          ui:options:
+            catalogFilter:
+              kind: Group
+  steps:
+    - id: code
+      name: Prepare the code
+      if: ${{ parameters.code == 'new' }}
+      action: fetch:template
+      input:
+        url: ./${{ parameters.language }}
+        targetPath: ./service
+        # The workflow has its own expressions in the same brackets.
+        copyWithoutTemplating: ['.github/workflows/*']
+        values: &values
+          name: ${{ parameters.name }}
+          description: ${{ parameters.description }}
+          environment: ${{ parameters.environment }}
+          language: ${{ parameters.language }}
+          size: ${{ parameters.size }}
+          privateNetwork: ${{ parameters.privateNetwork }}
+          owner: ${{ parameters.owner | parseEntityRef | pick('name') }}
+          ownerRef: ${{ parameters.owner }}
+          # The new repository lives next to the infrastructure repository, in the same organization.
+          repository: "${{ parameters.repository if parameters.code == 'existing' else ((environment.parameters.infraRepo | parseRepoUrl).owner if environment.parameters.infraRepo else 'my-company') + '/' + parameters.name }}"
+          component: "${{ parameters.component if parameters.code == 'existing' else 'component:default/' + parameters.name }}"
+    - id: common
+      name: Add the catalog page
+      if: ${{ parameters.code == 'new' }}
+      action: fetch:template
+      input:
+        url: ./common
+        targetPath: ./service
+        values: *values
+    - id: files
+      name: Prepare the Terraform file
+      action: fetch:template
+      input:
+        url: ./files
+        targetPath: ./infrastructure
+        values: *values
+    # Without scaffolder.defaultEnvironment.parameters.infraRepo in the config the run only shows the files.
+    - id: show
+      name: Show the files
+      if: ${{ not environment.parameters.infraRepo }}
+      action: debug:log
+      input:
+        message: No infrastructure repository is set, the files from "infrastructure" would go into a pull request and "service" into a new repository
+        listWorkspace: with-contents
+    - id: publish
+      name: Create the repository
+      if: ${{ environment.parameters.infraRepo and parameters.code == 'new' }}
+      action: publish:github
+      input:
+        repoUrl: ${{ (environment.parameters.infraRepo | parseRepoUrl).host }}?owner=${{ (environment.parameters.infraRepo | parseRepoUrl).owner }}&repo=${{ parameters.name }}
+        description: ${{ parameters.description }}
+        sourcePath: ./service
+        defaultBranch: main
+        repoVisibility: private
+        deleteBranchOnMerge: true
+        gitCommitMessage: Create the service from a template
+    - id: register
+      name: Add it to the catalog
+      if: ${{ environment.parameters.infraRepo and parameters.code == 'new' }}
+      action: catalog:register
+      input:
+        repoContentsUrl: ${{ steps.publish.output.repoContentsUrl }}
+        catalogInfoPath: /catalog-info.yaml
+    - id: pull-request
+      name: Open a pull request
+      if: ${{ environment.parameters.infraRepo }}
+      action: publish:github:pull-request
+      input:
+        repoUrl: ${{ environment.parameters.infraRepo }}
+        sourcePath: ./infrastructure
+        branchName: portal/lambda-${{ parameters.environment }}-${{ parameters.name }}
+        title: Add API on Lambda ${{ parameters.name }} to ${{ parameters.environment }}
+        description: |
+          ${{ parameters.description }}
+
+          Requested by ${{ user.ref }} in the developer portal.
+  output:
+    links:
+      - title: Pull request
+        if: ${{ environment.parameters.infraRepo }}
+        url: ${{ steps['pull-request'].output.remoteUrl }}
+      - title: Repository
+        if: ${{ environment.parameters.infraRepo and parameters.code == 'new' }}
+        url: ${{ steps.publish.output.remoteUrl }}
+    text:
+      - title: What is next
+        content: |
+          The API is open to everybody on the internet, so a person checks this request. After the merge Terraform creates it and shows `address` and `deploy_role`.
+          Put `deploy_role` into the variable `AWS_DEPLOY_ROLE_${{ parameters.environment | upper }}` of the repository with the code. From then on its workflow updates the code, until then the API answers "No code yet".
+          To let it use buckets, queues or tables, order "Access to AWS resources".

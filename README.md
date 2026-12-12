@@ -6,7 +6,7 @@ Self-service templates for [Backstage](https://backstage.io). A developer fills 
 
 | Template | What you get |
 |---|---|
-| New service | A repository with a working Node.js or Python service, tests, a container image and a catalog page |
+| New service | A repository with a working Node.js, Python or Java service, tests, a container image and a catalog page |
 | Kubernetes namespace | A namespace with limits, network rules and access for the team |
 | Deploy an application | A container with autoscaling, health checks and an optional HTTPS address |
 | Background worker | The same without an address, for example for messages from a queue |
@@ -14,6 +14,8 @@ Self-service templates for [Backstage](https://backstage.io). A developer fills 
 | Change an application | A new version, a return to the old one, or another size |
 | Connect a secret | Values from AWS Secrets Manager as environment variables |
 | Preview environment | A temporary copy of an app that is deleted after the chosen number of days |
+| API on Lambda | A function behind API Gateway, a repository with its code, and releases from GitHub Actions without keys |
+| Application in ECS | A container without Kubernetes, with autoscaling, an HTTPS address and automatic return to the last good version |
 | S3 bucket | Private encrypted storage with old versions of files |
 | PostgreSQL database | RDS with encryption, backups and a password in Secrets Manager |
 | SQS queue | An encrypted queue with a dead-letter queue |
@@ -93,7 +95,7 @@ catalog:
         - allow: [Resource]
 ```
 
-The addresses of apps look like `<app>.<namespace>.<domain>` and expect an ingress controller and a cert-manager issuer with the name `letsencrypt`.
+The addresses of apps in Kubernetes look like `<app>.<namespace>.<domain>` and expect an ingress controller and a cert-manager issuer with the name `letsencrypt`.
 
 AWS resources cost money from the moment of the merge. The modules are a starting point: check the sizes, the region and the network before you use them.
 

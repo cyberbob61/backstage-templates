@@ -7,5 +7,9 @@ module "website-${{ values.name }}" {
   owner       = "${{ values.owner }}"
 
   repository  = "${{ values.repository }}"
-  single_page = ${{ values.singlePage }}
+  single_page = ${{ "true" if values.singlePage else "false" }}
+}
+
+output "website-${{ values.name }}" {
+  value = module.website-${{ values.name }}
 }

@@ -1,0 +1,28 @@
+apiVersion: backstage.io/v1alpha1
+kind: Resource
+metadata:
+  name: ecs-${{ values.environment }}-${{ values.name }}
+  title: ${{ values.name }} (ECS, ${{ values.environment }})
+  tags: [aws, ecs, ${{ values.environment }}]
+spec:
+  type: ecs-service
+  owner: ${{ values.ownerRef }}
+  environment: ${{ values.environment }}
+  # Other files refer to it as module.<name>.
+  module: ecs-${{ values.name }}
+  application: ${{ values.name }}
+  namespace: ecs-${{ values.environment }}
+  # The answers of the form, "Change an application" starts from them.
+  settings:
+    image: ${{ values.image | dump }}
+    port: ${{ values.port }}
+    healthPath: ${{ values.healthPath | dump }}
+    size: ${{ values.size }}
+    maxReplicas: ${{ values.maxReplicas }}
+  {%- if values.component %}
+  dependencyOf:
+    - ${{ values.component }}
+  {%- endif %}
+  files:
+    - aws/${{ values.environment }}/ecs-${{ values.name }}.tf
+    - catalog/${{ values.environment }}/ecs-${{ values.name }}.yaml

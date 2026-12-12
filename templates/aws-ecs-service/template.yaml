@@ -1,0 +1,129 @@
+apiVersion: scaffolder.backstage.io/v1beta3
+kind: Template
+metadata:
+  name: aws-ecs-service
+  title: Application in ECS
+  description: Runs a container in AWS without Kubernetes, with autoscaling and an HTTPS address
+  tags: [aws, ecs, deploy]
+  annotations:
+    create-page/icon: aws-ecs
+spec:
+  owner: group:default/platform
+  type: aws
+  parameters:
+    - title: Application
+      required: [name, environment, image, port, healthPath]
+      properties:
+        name:
+          title: Name
+          type: string
+          description: Also the first part of the address. Small letters, digits and hyphens
+          pattern: ^[a-z][a-z0-9]*(-[a-z0-9]+)*$
+          minLength: 2
+          maxLength: 20
+          ui:placeholder: orders-api
+          ui:autofocus: true
+        environment:
+          title: Environment
+          type: string
+          enum: [dev, prod]
+          enumNames: [Development, Production]
+          default: dev
+        image:
+          title: Container image
+          type: string
+          description: With a tag, for example ghcr.io/acme/orders:1.4.0
+          pattern: ^[a-z0-9][a-z0-9._/:-]*(:[A-Za-z0-9._-]+|@sha256:[a-f0-9]{64})$
+        port:
+          title: Port
+          type: integer
+          description: The app also gets it in the PORT variable
+          default: 8080
+          minimum: 1024
+          maximum: 65535
+        healthPath:
+          title: Health check address
+          type: string
+          description: Must answer with code 200 when the app is ready
+          default: /healthz
+          pattern: ^/[A-Za-z0-9/_.-]*$
+    - title: Size and owner
+      required: [size, maxReplicas, owner]
+      properties:
+        size:
+          title: Size of one copy
+          type: string
+          enum: [small, medium, large]
+          enumNames: ['Small: 0.25 CPU, 512 MB of memory', 'Medium: 0.5 CPU, 1 GB of memory', 'Large: 1 CPU, 2 GB of memory']
+          default: small
+        maxReplicas:
+          title: Most copies under load
+          type: integer
+          description: Starts with 1 in development and 2 in production
+          default: 3
+          minimum: 2
+          maximum: 20
+        owner:
+          title: Owner
+          type: string
+          description: The team that answers for it
+          ui:field: OwnerPicker
+          ui:options:
+            catalogFilter:
+              kind: Group
+        component:
+          title: Which service is it
+          type: string
+          description: Optional, links the application to the service in the catalog
+          ui:field: EntityPicker
+          ui:options:
+            catalogFilter:
+              kind: Component
+  steps:
+    - id: files
+      name: Prepare the Terraform file
+      action: fetch:template
+      input:
+        url: ./files
+        values:
+          name: ${{ parameters.name }}
+          environment: ${{ parameters.environment }}
+          owner: ${{ parameters.owner | parseEntityRef | pick('name') }}
+          ownerRef: ${{ parameters.owner }}
+          image: ${{ parameters.image }}
+          port: ${{ parameters.port }}
+          healthPath: ${{ parameters.healthPath }}
+          size: ${{ parameters.size }}
+          maxReplicas: ${{ parameters.maxReplicas }}
+          component: ${{ parameters.component }}
+    # Without scaffolder.defaultEnvironment.parameters.infraRepo in the config the run only shows the files.
+    - id: show
+      name: Show the files
+      if: ${{ not environment.parameters.infraRepo }}
+      action: debug:log
+      input:
+        message: No infrastructure repository is set, these files would go into a pull request
+        listWorkspace: with-contents
+    - id: pull-request
+      name: Open a pull request
+      if: ${{ environment.parameters.infraRepo }}
+      action: publish:github:pull-request
+      input:
+        repoUrl: ${{ environment.parameters.infraRepo }}
+        branchName: portal/ecs-${{ parameters.environment }}-${{ parameters.name }}
+        title: Run ${{ parameters.name }} in ECS in ${{ parameters.environment }}
+        description: |
+          Image: `${{ parameters.image }}`
+
+          Requested by ${{ user.ref }} in the developer portal.
+  output:
+    links:
+      - title: Pull request
+        if: ${{ environment.parameters.infraRepo }}
+        url: ${{ steps['pull-request'].output.remoteUrl }}
+    text:
+      - title: What is next
+        content: |
+          A person checks this request. After the merge Terraform starts the application and shows its address.
+          For a new version or another size use "Change an application", for buckets, queues or tables "Access to AWS resources".
+          The application gets an address on the load balancer of the environment. If that one is open to the internet, so is the application.
