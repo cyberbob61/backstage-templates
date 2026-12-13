@@ -24,6 +24,11 @@ spec:
     - ./templates/aws-static-website/template.yaml
     - ./templates/aws-secret/template.yaml
     - ./templates/aws-access/template.yaml
+    - ./templates/promote-application.yaml
+    - ./templates/restart-application.yaml
+    - ./templates/lock-deployments/template.yaml
+    - ./templates/extend-preview.yaml
+    - ./templates/aws-temporary-access/template.yaml
     - ./templates/remove-resource/template.yaml
     # The same set as in AWS Harmonix, see README.
     - ./templates/aws-basic-environment-provider.yaml

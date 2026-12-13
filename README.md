@@ -12,8 +12,12 @@ Self-service templates for [Backstage](https://backstage.io). A developer fills 
 | Background worker | The same without an address, for example for messages from a queue |
 | Scheduled job | A container that runs every night, hour or month |
 | Change an application | A new version, a return to the old one, or another size |
+| Release to production | The version that runs in development goes to production. Size and number of copies there stay the same |
+| Restart an application | New copies with the same version, without a pause |
+| Lock deployments | Pull requests that change the application do not pass the checks until the lock is removed |
 | Connect a secret | Values from AWS Secrets Manager as environment variables |
 | Preview environment | A temporary copy of an app that is deleted after the chosen number of days |
+| Extend a preview environment | More days before the copy is deleted |
 | API on Lambda | A function behind API Gateway, a repository with its code, and releases from GitHub Actions without keys |
 | Application in ECS | A container without Kubernetes, with autoscaling, an HTTPS address and automatic return to the last good version |
 | S3 bucket | Private encrypted storage with old versions of files |
@@ -24,6 +28,7 @@ Self-service templates for [Backstage](https://backstage.io). A developer fills 
 | Static website | A private bucket behind CloudFront, and a role for uploads from GitHub Actions |
 | Secret | An empty secret. The value is entered in AWS, never in the portal |
 | Access to AWS resources | Lets an application use the chosen buckets, queues, tables and secrets without keys |
+| Temporary access to AWS | One person reads or changes the chosen data for at most 14 days. The access ends by itself |
 | Remove a resource | A pull request that deletes everything the resource consists of |
 
 ### The set of AWS Harmonix
@@ -131,6 +136,8 @@ app:
               filter: { $all: [{ spec.type: service }, { $not: { metadata.tags: { $contains: aws-app } } }] }
             - title: Kubernetes
               filter: { spec.type: { $in: [kubernetes, environment] } }
+            - title: Change what is running
+              filter: { spec.type: change }
             - title: AWS
               filter: { spec.type: { $in: [aws, resource] } }
             - title: AWS environments

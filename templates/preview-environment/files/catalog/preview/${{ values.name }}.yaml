@@ -9,6 +9,13 @@ spec:
   type: preview-environment
   owner: ${{ values.ownerRef }}
   environment: preview
+  application: ${{ values.name }}
+  # "Extend a preview" starts from these values.
+  settings:
+    image: ${{ values.image | dump }}
+    port: ${{ values.port }}
+    healthPath: ${{ values.healthPath | dump }}
+    days: ${{ values.days }}
   {%- if values.component %}
   dependencyOf:
     - ${{ values.component }}

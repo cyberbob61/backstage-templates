@@ -192,3 +192,68 @@ spec:
   files:
     - aws/dev/ecs-billing.tf
     - catalog/dev/ecs-billing.yaml
+---
+apiVersion: backstage.io/v1alpha1
+kind: Resource
+metadata:
+  name: namespace-prod-demo
+  title: demo (prod namespace)
+  description: "A namespace to try the templates"
+  tags: [kubernetes, prod]
+spec:
+  type: kubernetes-namespace
+  owner: group:default/platform
+  environment: prod
+  namespace: demo-prod
+  directory: kubernetes/prod/demo
+  files:
+    - kubernetes/prod/demo/namespace.yaml
+    - catalog/prod/namespace-demo.yaml
+---
+apiVersion: backstage.io/v1alpha1
+kind: Resource
+metadata:
+  name: ecs-prod-billing
+  title: billing (ECS, prod)
+  tags: [aws, ecs, prod]
+spec:
+  type: ecs-service
+  owner: group:default/platform
+  environment: prod
+  # Other files refer to it as module.<name>.
+  module: ecs-billing
+  application: billing
+  namespace: ecs-prod
+  # The answers of the form, "Change an application" starts from them.
+  settings:
+    image: "ghcr.io/acme/orders:1.3.0"
+    port: 8080
+    healthPath: "/healthz"
+    size: medium
+    maxReplicas: 6
+  files:
+    - aws/prod/ecs-billing.tf
+    - catalog/prod/ecs-billing.yaml
+---
+apiVersion: backstage.io/v1alpha1
+kind: Resource
+metadata:
+  name: preview-new-checkout
+  title: new-checkout (preview)
+  description: "Temporary, deleted 3 days after it was added"
+  tags: [kubernetes, preview]
+spec:
+  type: preview-environment
+  owner: group:default/platform
+  environment: preview
+  application: new-checkout
+  # "Extend a preview" starts from these values.
+  settings:
+    image: "ghcr.io/acme/orders:1.4.0"
+    port: 8080
+    healthPath: "/healthz"
+    days: 3
+  files:
+    - kubernetes/preview/new-checkout/namespace.yaml
+    - kubernetes/preview/new-checkout/app.yaml
+    - catalog/preview/new-checkout.yaml

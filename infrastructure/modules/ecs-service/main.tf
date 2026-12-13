@@ -179,6 +179,8 @@ resource "aws_ecs_service" "this" {
   desired_count                     = local.production ? 2 : 1
   health_check_grace_period_seconds = 120
   propagate_tags                    = "SERVICE"
+  force_new_deployment              = var.restart != null
+  triggers                          = var.restart == null ? null : { restart = var.restart }
   tags                              = local.tags
 
   network_configuration {

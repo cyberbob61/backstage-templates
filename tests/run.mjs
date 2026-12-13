@@ -55,6 +55,16 @@ const cases = [
   ['new-service', { name: 'orders-java', description, language: 'java', owner }, join(out, 'orders-java')],
   ['new-service', { name: 'orders-node', description, language: 'node', owner }, join(out, 'orders-node')],
   ['new-service', { name: 'orders-python', description, language: 'python', owner, system: 'system:default/shop' }, join(out, 'orders-python')],
+  ['kubernetes-namespace', { name: 'demo', description: 'A namespace to try the templates', environment: 'prod', size: 'medium', owner }, repo],
+  ['aws-ecs-service', { name: 'billing', environment: 'prod', ...app, image: 'ghcr.io/acme/orders:1.3.0', size: 'medium', maxReplicas: 6, owner }, repo],
+  ['promote-application', { application: 'resource:default/app-demo-dev-orders-api' }, repo],
+  ['promote-application', { application: 'resource:default/app-demo-dev-nightly-report' }, repo],
+  ['promote-application', { application: 'resource:default/ecs-dev-billing', notes: 'New prices' }, join(out, 'promoted')],
+  ['restart-application', { application: 'resource:default/app-demo-dev-mailer', reason: 'It hangs' }, join(out, 'restarted')],
+  ['restart-application', { application: 'resource:default/ecs-dev-billing', reason: 'It hangs' }, join(out, 'restarted')],
+  ['lock-deployments', { application: 'resource:default/app-demo-dev-orders-api', reason: description }, repo],
+  ['extend-preview', { preview: 'resource:default/preview-new-checkout', days: 7 }, join(out, 'extended')],
+  ['aws-temporary-access', { name: 'fix-orders', person: 'ann@example.com', resources: ['resource:default/s3-dev-order-files', 'resource:default/dynamodb-dev-sessions'], lastDay: new Date(Date.now() + 7 * 86400e3).toISOString().slice(0, 10), reason: description, owner }, repo],
   ['remove-resource', { resource: demo, reason: 'Not needed', confirm: 'delete' }, join(out, 'removed')],
 ];
 
@@ -131,6 +141,19 @@ for (const f of globSync('**/*.{yaml,tf}', { cwd: join(out, 'same') })) {
 const changed = text('changed', 'kubernetes/dev/demo/orders-api.yaml');
 if (!changed.includes('orders:1.5.0') || !changed.includes('memory: &memory 1Gi')) throw new Error('"Change an application" lost the new values');
 
+const contains = (folder, file, ...parts) => {
+  const missing = parts.filter(p => !text(folder, file).includes(p));
+  if (missing.length) throw new Error(`${folder}/${file} has no ${missing}`);
+};
+// The version comes from development, the rest stays as it was in production.
+contains('promoted', 'aws/prod/ecs-billing.tf', 'orders:1.4.0', '"medium"', '= 6');
+contains('infrastructure', 'kubernetes/prod/demo/orders-api.yaml', 'namespace: demo-prod', 'orders:1.4.0', 'PodDisruptionBudget', 'orders-api.demo-prod.');
+contains('restarted', 'kubernetes/dev/demo/mailer.yaml', 'platform/restart: "run-');
+contains('restarted', 'catalog/dev/app-demo-dev-mailer.yaml', 'restart: "run-', 'mailer:2.1.0');
+contains('restarted', 'aws/dev/ecs-billing.tf', 'restart      = "run-');
+contains('extended', 'kubernetes/preview/new-checkout/namespace.yaml', 'platform/ttl-days: "10"');
+contains('extended', 'catalog/preview/new-checkout.yaml', 'days: 10');
+
 // Workflows and code may contain these on purpose.
 const made = globSync(['infrastructure/{aws,platform,catalog,kubernetes}/**/*.{tf,yaml}', 'orders-*/{*.yaml,*.xml,README.md,package.json}', '*/service/{*.yaml,*.md,*.xml,package.json,deploy/**/*.yaml}'], { cwd: out });
 const unfinished = made.filter(f => /\{%|\$\{\{|\[object|undefined/.test(readFileSync(join(out, f), 'utf8')));
@@ -143,6 +166,7 @@ const run = (title, command, args, cwd = repo) => {
 run('catalog', process.execPath, ['scripts/check.mjs']);
 run('manifests', 'docker', ['run', '--rm', '-v', `${repo}:/w`, '-w', '/w', 'ghcr.io/yannh/kubeconform:v0.8.0', '-strict', '-schema-location', 'default', '-schema-location', 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json', 'kubernetes', 'argocd']);
 run('terraform fmt', 'terraform', ['fmt', '-check', '-recursive']);
+for (const folder of ['promoted', 'restarted']) run(`terraform fmt ${folder}`, 'terraform', ['fmt', '-check', '-recursive'], join(out, folder));
 for (const env of ['dev', 'prod']) {
   run(`terraform ${env}`, 'terraform', ['init', '-backend=false', '-input=false'], join(repo, 'aws', env));
   run(`terraform validate ${env}`, 'terraform', ['validate'], join(repo, 'aws', env));

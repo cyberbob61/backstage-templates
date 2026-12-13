@@ -20,6 +20,10 @@ spec:
   template:
     metadata:
       labels: *labels
+      {%- if values.restart %}
+      annotations:
+        platform/restart: "${{ values.restart }}"
+      {%- endif %}
     spec:
       serviceAccountName: ${{ values.name }}
       automountServiceAccountToken: false

@@ -17,6 +17,9 @@ spec:
     image: ${{ values.image | dump }}
     size: ${{ values.size | dump }}
     maxReplicas: ${{ values.maxReplicas | dump }}
+    {%- if values.restart %}
+    restart: "${{ values.restart }}"
+    {%- endif %}
   {%- if values.component %}
   dependencyOf:
     - ${{ values.component }}

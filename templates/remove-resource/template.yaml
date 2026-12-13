@@ -5,9 +5,11 @@ metadata:
   title: Remove a resource
   description: Deletes something that was created here and is not needed any more
   tags: [delete]
+  annotations:
+    create-page/icon: change-remove
 spec:
   owner: group:default/platform
-  type: removal
+  type: change
   parameters:
     - title: What to remove
       required: [resource, reason, confirm]

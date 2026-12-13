@@ -64,3 +64,14 @@ run "existing_role" {
     error_message = "ECS and Lambda keep their own role"
   }
 }
+
+run "time_limit" {
+  command = plan
+  variables {
+    until = "2030-01-31T23:59:59Z"
+  }
+  assert {
+    condition     = alltrue([for s in data.aws_iam_policy_document.this.statement : one(s.condition).variable == "aws:CurrentTime"])
+    error_message = "Every right must end"
+  }
+}

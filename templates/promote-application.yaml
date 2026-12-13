@@ -1,0 +1,113 @@
+apiVersion: scaffolder.backstage.io/v1beta3
+kind: Template
+metadata:
+  name: promote-application
+  title: Release to production
+  description: Takes the version that runs in development and puts it into production
+  tags: [kubernetes, ecs, release]
+  annotations:
+    create-page/icon: change-release
+spec:
+  owner: group:default/platform
+  type: change
+  parameters:
+    - title: Release
+      required: [application]
+      properties:
+        application:
+          title: Application
+          type: string
+          description: The one in development. Its image goes to production
+          ui:field: EntityPicker
+          ui:options:
+            allowArbitraryValues: false
+            catalogFilter:
+              kind: Resource
+              spec.type: [deployment, worker, scheduled-job, ecs-service]
+              spec.environment: dev
+        notes:
+          title: What is new
+          type: string
+          description: Goes into the pull request
+          maxLength: 500
+          ui:widget: textarea
+  steps:
+    - id: application
+      name: Find the application
+      action: catalog:fetch
+      input:
+        entityRef: ${{ parameters.application }}
+    - id: namespace
+      name: Find the namespace in production
+      if: ${{ steps.application.output.entity.spec.type != 'ecs-service' }}
+      action: catalog:fetch
+      input:
+        entityRef: resource:default/namespace-prod-${{ steps.application.output.entity.spec.directory | replace('kubernetes/dev/', '') }}
+    - id: target
+      name: Find the application in production
+      action: catalog:fetch
+      input:
+        entityRef: "resource:default/${{ 'ecs-prod' if steps.application.output.entity.spec.type == 'ecs-service' else 'app-' + steps.namespace.output.entity.spec.namespace }}-${{ steps.application.output.entity.spec.application }}"
+        # The first release creates it.
+        optional: true
+    # The version, the port and the command come from development. The size, the number of copies, the schedule
+    # and the address stay as they are in production.
+    - id: files
+      name: Prepare the files
+      action: fetch:template
+      input:
+        url: ./change-application/files/${{ steps.application.output.entity.spec.type }}
+        values:
+          name: ${{ steps.application.output.entity.spec.application }}
+          namespace: "${{ 'ecs-prod' if steps.application.output.entity.spec.type == 'ecs-service' else steps.namespace.output.entity.spec.namespace }}"
+          directory: "${{ '' if steps.application.output.entity.spec.type == 'ecs-service' else steps.namespace.output.entity.spec.directory }}"
+          environment: prod
+          owner: "${{ steps.application.output.entity.spec.owner | parseEntityRef({ defaultKind: 'group' }) | pick('name') }}"
+          ownerRef: ${{ steps.application.output.entity.spec.owner }}
+          image: ${{ steps.application.output.entity.spec.settings.image }}
+          port: ${{ steps.application.output.entity.spec.settings.port }}
+          healthPath: ${{ steps.application.output.entity.spec.settings.healthPath }}
+          command: ${{ steps.application.output.entity.spec.settings.command }}
+          size: ${{ (steps.target.output.entity or steps.application.output.entity).spec.settings.size }}
+          maxReplicas: ${{ (steps.target.output.entity or steps.application.output.entity).spec.settings.maxReplicas }}
+          public: ${{ (steps.target.output.entity or steps.application.output.entity).spec.settings.public }}
+          schedule: ${{ (steps.target.output.entity or steps.application.output.entity).spec.settings.schedule }}
+          timeZone: ${{ (steps.target.output.entity or steps.application.output.entity).spec.settings.timeZone }}
+          maxMinutes: ${{ (steps.target.output.entity or steps.application.output.entity).spec.settings.maxMinutes }}
+          restart: "${{ steps.target.output.entity.spec.settings.restart if steps.target.output.entity else '' }}"
+          domain: ${{ environment.parameters.domain or 'example.com' }}
+          component: "${{ (steps.application.output.entity.spec.dependencyOf or []) | first }}"
+    # Without scaffolder.defaultEnvironment.parameters.infraRepo in the config the run only shows the files.
+    - id: show
+      name: Show the files
+      if: ${{ not environment.parameters.infraRepo }}
+      action: debug:log
+      input:
+        message: No infrastructure repository is set, these files would go into a pull request
+        listWorkspace: with-contents
+    - id: pull-request
+      name: Open a pull request
+      if: ${{ environment.parameters.infraRepo }}
+      action: publish:github:pull-request
+      input:
+        repoUrl: ${{ environment.parameters.infraRepo }}
+        branchName: portal/release-${{ steps.application.output.entity.spec.application }}-${{ context.task.id | truncate(8, true, '') }}
+        title: Release ${{ steps.application.output.entity.spec.application }} to production
+        description: |
+          Image: `${{ steps.application.output.entity.spec.settings.image }}`, before: `${{ steps.target.output.entity.spec.settings.image if steps.target.output.entity else 'not in production yet' }}`
+
+          ${{ parameters.notes }}
+
+          Requested by ${{ user.ref }} in the developer portal.
+  output:
+    links:
+      - title: Pull request
+        if: ${{ environment.parameters.infraRepo }}
+        url: ${{ steps['pull-request'].output.remoteUrl }}
+    text:
+      - title: What is next
+        content: |
+          A person checks this request. After the merge the new version replaces the old one only when it is healthy.
+          To go back, use "Change an application" with the previous image.
+          ${{ 'The application is already in production, its size and number of copies there stay the same.' if steps.target.output.entity else 'This is the first release. Order "Access to AWS resources" and "Connect a secret" for production too, if the application needs them.' }}
+          An image with a tag that moves, such as `main`, is not a fixed version. Give the application in development an exact tag first.

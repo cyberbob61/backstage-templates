@@ -111,4 +111,4 @@ spec:
         content: |
           After the merge the preview opens at https://${{ parameters.name }}.preview.${{ environment.parameters.domain or 'example.com' }}
           It is deleted after ${{ parameters.days }} days, all data in it is lost.
-          To keep it longer, change platform/ttl-days in its file.
+          To keep it longer, use "Extend a preview environment".

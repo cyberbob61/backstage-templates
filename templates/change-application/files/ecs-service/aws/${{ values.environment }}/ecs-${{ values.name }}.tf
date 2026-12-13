@@ -12,6 +12,9 @@ module "ecs-${{ values.name }}" {
   health_path  = "${{ values.healthPath }}"
   size         = "${{ values.size }}"
   max_replicas = ${{ values.maxReplicas }}
+  {%- if values.restart %}
+  restart      = "${{ values.restart }}"
+  {%- endif %}
 }
 
 output "ecs-${{ values.name }}" {

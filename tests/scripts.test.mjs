@@ -105,3 +105,48 @@ test('only expired previews are deleted', () => {
   commit();
   assert.equal(script('expired.mjs', '--delete').stdout.trim(), '');
 });
+
+test('temporary access is deleted after its last day', () => {
+  add('aws/dev', 'catalog/dev', 'kubernetes/dev');
+  const file = join(dir, 'catalog/dev/temporary-fix-orders.yaml');
+  const until = day => writeFileSync(file, readFileSync(file, 'utf8').replace(/lastDay: ".*"/, `lastDay: "${new Date(Date.now() + day * 86400e3).toISOString().slice(0, 10)}"`));
+  assert.equal(script('expired.mjs', '--delete').stdout.trim(), '');
+  until(0);
+  assert.equal(script('expired.mjs', '--delete').stdout.trim(), '');
+  until(-1);
+  assert.equal(script('expired.mjs', '--delete').stdout.trim(), 'temporary-fix-orders');
+  assert.ok(!existsSync(file) && !existsSync(join(dir, 'aws/dev/temporary-fix-orders.tf')));
+  assert.equal(script('check.mjs').status, 0);
+});
+
+test('temporary access cannot be long', () => {
+  add('aws/dev', 'catalog/dev', 'kubernetes/dev');
+  assert.equal(script('check.mjs').status, 0);
+  const file = join(dir, 'catalog/dev/temporary-fix-orders.yaml');
+  for (const day of ['2099-01-01', '2026-99-99']) {
+    writeFileSync(file, readFileSync(file, 'utf8').replace(/lastDay: ".*"/, `lastDay: "${day}"`));
+    assert.match(script('check.mjs').stderr, /14 days/);
+  }
+});
+
+test('temporary access needs a person', () => {
+  add('aws/dev/temporary-fix-orders.tf', 'catalog/dev/temporary-fix-orders.yaml');
+  assert.equal(review().status, 1);
+});
+
+test('a locked application cannot be changed', () => {
+  add('aws/dev', 'catalog/dev', 'kubernetes/dev');
+  commit();
+  git('branch', '-f', 'base');
+  const locks = () => {
+    commit();
+    return script('locks.mjs', 'base');
+  };
+  const touch = f => writeFileSync(join(dir, f), `${readFileSync(join(dir, f), 'utf8')}\n`);
+  touch('kubernetes/dev/demo/mailer.yaml');
+  assert.equal(locks().status, 0);
+  touch('kubernetes/dev/demo/orders-api.yaml');
+  assert.match(locks().stderr, /app-demo-dev-orders-api is locked: "Check/);
+  rmSync(join(dir, 'catalog/dev/lock-app-demo-dev-orders-api.yaml'));
+  assert.equal(locks().status, 0);
+});

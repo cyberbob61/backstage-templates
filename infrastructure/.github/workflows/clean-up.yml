@@ -1,5 +1,6 @@
-name: Clean up previews
-# Deletes preview environments after their time is over. Argo CD then removes them from the cluster.
+name: Clean up
+# Deletes preview environments and temporary access after their time is over. Argo CD then removes the previews from
+# the cluster. The roles in AWS have stopped working by then, the next Apply deletes them.
 on:
   schedule:
     - cron: '0 4 * * *'
@@ -22,5 +23,5 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
-          git commit -m "Remove expired previews: $names"
+          git commit -m "Remove what has expired: $names"
           git push

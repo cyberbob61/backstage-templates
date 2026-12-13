@@ -1,0 +1,17 @@
+apiVersion: backstage.io/v1alpha1
+kind: Resource
+metadata:
+  name: lock-${{ values.application }}
+  title: Lock of ${{ values.name }} (${{ values.namespace }})
+  description: ${{ values.reason | dump }}
+  tags: [lock, ${{ values.environment }}]
+spec:
+  # scripts/locks.mjs refuses changes of the application while this file exists.
+  type: deployment-lock
+  owner: ${{ values.ownerRef }}
+  environment: ${{ values.environment }}
+  lockedBy: ${{ values.user | dump }}
+  dependsOn:
+    - resource:default/${{ values.application }}
+  files:
+    - catalog/${{ values.environment }}/lock-${{ values.application }}.yaml

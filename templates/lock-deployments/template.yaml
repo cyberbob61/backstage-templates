@@ -1,0 +1,81 @@
+apiVersion: scaffolder.backstage.io/v1beta3
+kind: Template
+metadata:
+  name: lock-deployments
+  title: Lock deployments
+  description: Stops changes of an application, for example during an incident or a holiday
+  tags: [kubernetes, ecs, lock]
+  annotations:
+    create-page/icon: change-lock
+spec:
+  owner: group:default/platform
+  type: change
+  parameters:
+    - title: Lock
+      required: [application, reason]
+      properties:
+        application:
+          title: Application
+          type: string
+          description: Nobody can release, resize, restart or remove it until the lock is gone
+          ui:field: EntityPicker
+          ui:options:
+            allowArbitraryValues: false
+            catalogFilter:
+              kind: Resource
+              spec.type: [deployment, worker, scheduled-job, ecs-service]
+        reason:
+          title: Why
+          type: string
+          maxLength: 200
+          pattern: ^[^\\\r\n]+$
+  steps:
+    - id: application
+      name: Find the application
+      action: catalog:fetch
+      input:
+        entityRef: ${{ parameters.application }}
+    - id: files
+      name: Prepare the lock
+      action: fetch:template
+      input:
+        url: ./files
+        values:
+          application: ${{ steps.application.output.entity.metadata.name }}
+          name: ${{ steps.application.output.entity.spec.application }}
+          namespace: ${{ steps.application.output.entity.spec.namespace }}
+          environment: ${{ steps.application.output.entity.spec.environment }}
+          ownerRef: ${{ steps.application.output.entity.spec.owner }}
+          reason: ${{ parameters.reason }}
+          user: ${{ user.ref }}
+    # Without scaffolder.defaultEnvironment.parameters.infraRepo in the config the run only shows the files.
+    - id: show
+      name: Show the files
+      if: ${{ not environment.parameters.infraRepo }}
+      action: debug:log
+      input:
+        message: No infrastructure repository is set, these files would go into a pull request
+        listWorkspace: with-contents
+    - id: pull-request
+      name: Open a pull request
+      if: ${{ environment.parameters.infraRepo }}
+      action: publish:github:pull-request
+      input:
+        repoUrl: ${{ environment.parameters.infraRepo }}
+        branchName: portal/lock-${{ steps.application.output.entity.spec.namespace }}-${{ steps.application.output.entity.spec.application }}-${{ context.task.id | truncate(8, true, '') }}
+        title: Lock ${{ steps.application.output.entity.spec.application }} in ${{ steps.application.output.entity.spec.namespace }}
+        description: |
+          ${{ parameters.reason }}
+
+          Requested by ${{ user.ref }} in the developer portal.
+  output:
+    links:
+      - title: Pull request
+        if: ${{ environment.parameters.infraRepo }}
+        url: ${{ steps['pull-request'].output.remoteUrl }}
+    text:
+      - title: What is next
+        content: |
+          The lock works after the merge. Then the checks refuse every pull request that changes the application.
+          To unlock, use "Remove a resource" and choose the lock.
+          What is already running keeps running.

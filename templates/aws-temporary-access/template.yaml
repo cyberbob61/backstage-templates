@@ -1,0 +1,125 @@
+apiVersion: scaffolder.backstage.io/v1beta3
+kind: Template
+metadata:
+  name: aws-temporary-access
+  title: Temporary access to AWS
+  description: Lets one person see or change data for a few days. The access ends by itself
+  tags: [aws, access, temporary]
+  annotations:
+    create-page/icon: aws-access
+spec:
+  owner: group:default/platform
+  type: aws
+  parameters:
+    - title: Access
+      required: [name, person, resources, lastDay]
+      properties:
+        name:
+          title: Name
+          type: string
+          description: What the access is for. Small letters, digits and hyphens
+          pattern: ^[a-z][a-z0-9]*(-[a-z0-9]+)*$
+          minLength: 2
+          maxLength: 20
+          ui:placeholder: fix-orders
+          ui:autofocus: true
+        person:
+          title: Who gets it
+          type: string
+          description: The user name in AWS IAM Identity Center, usually an email address
+          pattern: ^[A-Za-z0-9._+=@-]+$
+          maxLength: 64
+          ui:placeholder: ann@example.com
+        resources:
+          title: Resources
+          type: array
+          description: All of them must be in one environment
+          items:
+            type: string
+          ui:field: MultiEntityPicker
+          ui:options:
+            allowArbitraryValues: false
+            catalogFilter:
+              kind: Resource
+              spec.type: [s3-bucket, sqs-queue, dynamodb-table, postgres, secret, static-website]
+        write:
+          title: Also change data, not only read it
+          type: boolean
+          default: false
+        lastDay:
+          title: Last day
+          type: string
+          format: date
+          description: At most 14 days from today. The access ends at midnight UTC
+          pattern: ^20[0-9]{2}-[01][0-9]-[0-3][0-9]$
+    - title: Reason
+      required: [reason, owner]
+      properties:
+        reason:
+          title: Why
+          type: string
+          maxLength: 200
+          pattern: ^[^\\\r\n]+$
+        owner:
+          title: Owner
+          type: string
+          description: The team that answers for it
+          ui:field: OwnerPicker
+          ui:options:
+            catalogFilter:
+              kind: Group
+  steps:
+    - id: resources
+      name: Find the resources
+      action: catalog:fetch
+      input:
+        entityRefs: ${{ parameters.resources }}
+    - id: files
+      name: Prepare the Terraform file
+      action: fetch:template
+      input:
+        url: ./files
+        values:
+          name: ${{ parameters.name }}
+          person: ${{ parameters.person }}
+          reason: ${{ parameters.reason }}
+          lastDay: ${{ parameters.lastDay }}
+          write: ${{ parameters.write }}
+          environment: ${{ steps.resources.output.entities[0].spec.environment }}
+          owner: ${{ parameters.owner | parseEntityRef | pick('name') }}
+          ownerRef: ${{ parameters.owner }}
+          references: ${{ parameters.resources }}
+          resources: ${{ steps.resources.output.entities }}
+    # Without scaffolder.defaultEnvironment.parameters.infraRepo in the config the run only shows the files.
+    - id: show
+      name: Show the files
+      if: ${{ not environment.parameters.infraRepo }}
+      action: debug:log
+      input:
+        message: No infrastructure repository is set, these files would go into a pull request
+        listWorkspace: with-contents
+    - id: pull-request
+      name: Open a pull request
+      if: ${{ environment.parameters.infraRepo }}
+      action: publish:github:pull-request
+      input:
+        repoUrl: ${{ environment.parameters.infraRepo }}
+        branchName: portal/temporary-${{ parameters.name }}-${{ context.task.id | truncate(8, true, '') }}
+        title: Give ${{ parameters.person }} access to AWS until ${{ parameters.lastDay }}
+        description: |
+          ${{ parameters.reason }}
+
+          Resources: ${{ parameters.resources | join(', ') }}. ${{ 'Reads and changes data.' if parameters.write else 'Only reads.' }}
+
+          Requested by ${{ user.ref }} in the developer portal.
+  output:
+    links:
+      - title: Pull request
+        if: ${{ environment.parameters.infraRepo }}
+        url: ${{ steps['pull-request'].output.remoteUrl }}
+    text:
+      - title: What is next
+        content: |
+          A person checks this request. After the merge Terraform shows the role and a link `console` that switches to it.
+          From the command line: `aws sts assume-role --role-arn <role> --role-session-name ${{ parameters.name }}`
+          After ${{ parameters.lastDay }} the role stops working, and its files are deleted the next night.

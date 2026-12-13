@@ -1,0 +1,86 @@
+apiVersion: scaffolder.backstage.io/v1beta3
+kind: Template
+metadata:
+  name: extend-preview
+  title: Extend a preview environment
+  description: Gives a preview environment more days before it is deleted
+  tags: [kubernetes, temporary]
+  annotations:
+    create-page/icon: change-extend
+spec:
+  owner: group:default/platform
+  type: change
+  parameters:
+    - title: More time
+      required: [preview, days]
+      properties:
+        preview:
+          title: Preview environment
+          description: The one that should live longer
+          type: string
+          ui:field: EntityPicker
+          ui:options:
+            allowArbitraryValues: false
+            catalogFilter:
+              kind: Resource
+              spec.type: preview-environment
+              spec.settings.days: { exists: true }
+        days:
+          title: How much longer
+          type: integer
+          enum: [1, 3, 7, 14]
+          enumNames: [A day, 3 days, A week, 2 weeks]
+          default: 3
+  steps:
+    - id: application
+      name: Find the preview
+      action: catalog:fetch
+      input:
+        entityRef: ${{ parameters.preview }}
+    - id: files
+      name: Prepare the files
+      action: fetch:template
+      input:
+        url: ./preview-environment/files
+        values:
+          name: ${{ steps.application.output.entity.spec.application }}
+          # The age counts from the day it was added, so the days add up.
+          description: Temporary, deleted ${{ steps.application.output.entity.spec.settings.days + parameters.days }} days after it was added
+          owner: "${{ steps.application.output.entity.spec.owner | parseEntityRef({ defaultKind: 'group' }) | pick('name') }}"
+          ownerRef: ${{ steps.application.output.entity.spec.owner }}
+          image: ${{ steps.application.output.entity.spec.settings.image }}
+          port: ${{ steps.application.output.entity.spec.settings.port }}
+          healthPath: ${{ steps.application.output.entity.spec.settings.healthPath }}
+          days: ${{ steps.application.output.entity.spec.settings.days + parameters.days }}
+          domain: ${{ environment.parameters.domain or 'example.com' }}
+          component: "${{ (steps.application.output.entity.spec.dependencyOf or []) | first }}"
+    # Without scaffolder.defaultEnvironment.parameters.infraRepo in the config the run only shows the files.
+    - id: show
+      name: Show the files
+      if: ${{ not environment.parameters.infraRepo }}
+      action: debug:log
+      input:
+        message: No infrastructure repository is set, these files would go into a pull request
+        listWorkspace: with-contents
+    - id: pull-request
+      name: Open a pull request
+      if: ${{ environment.parameters.infraRepo }}
+      action: publish:github:pull-request
+      input:
+        repoUrl: ${{ environment.parameters.infraRepo }}
+        branchName: portal/extend-${{ steps.application.output.entity.spec.application }}-${{ context.task.id | truncate(8, true, '') }}
+        title: Keep preview ${{ steps.application.output.entity.spec.application }} for ${{ parameters.days }} more days
+        description: |
+          It is deleted ${{ steps.application.output.entity.spec.settings.days + parameters.days }} days after it was added.
+
+          Requested by ${{ user.ref }} in the developer portal.
+  output:
+    links:
+      - title: Pull request
+        if: ${{ environment.parameters.infraRepo }}
+        url: ${{ steps['pull-request'].output.remoteUrl }}
+    text:
+      - title: What is next
+        content: |
+          After the merge the preview lives ${{ steps.application.output.entity.spec.settings.days + parameters.days }} days from the day it was added. It keeps running meanwhile.
+          Merge the request before the old time is over, otherwise the preview is already deleted.

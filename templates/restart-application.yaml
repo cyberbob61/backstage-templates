@@ -1,0 +1,89 @@
+apiVersion: scaffolder.backstage.io/v1beta3
+kind: Template
+metadata:
+  name: restart-application
+  title: Restart an application
+  description: Starts all copies again, one after another, with the same version and settings
+  tags: [kubernetes, ecs, restart]
+  annotations:
+    create-page/icon: change-restart
+spec:
+  owner: group:default/platform
+  type: change
+  parameters:
+    - title: Restart
+      required: [application, reason]
+      properties:
+        application:
+          title: Application
+          type: string
+          description: Scheduled jobs start anew every time and need no restart
+          ui:field: EntityPicker
+          ui:options:
+            allowArbitraryValues: false
+            catalogFilter:
+              kind: Resource
+              spec.type: [deployment, worker, ecs-service]
+        reason:
+          title: Why
+          type: string
+          maxLength: 200
+          pattern: ^[^\\\r\n]+$
+  steps:
+    - id: application
+      name: Find the application
+      action: catalog:fetch
+      input:
+        entityRef: ${{ parameters.application }}
+    # The same files with a new mark, it makes Kubernetes and ECS start new copies.
+    - id: files
+      name: Prepare the files
+      action: fetch:template
+      input:
+        url: ./change-application/files/${{ steps.application.output.entity.spec.type }}
+        values:
+          name: ${{ steps.application.output.entity.spec.application }}
+          namespace: ${{ steps.application.output.entity.spec.namespace }}
+          directory: ${{ steps.application.output.entity.spec.directory }}
+          environment: ${{ steps.application.output.entity.spec.environment }}
+          owner: "${{ steps.application.output.entity.spec.owner | parseEntityRef({ defaultKind: 'group' }) | pick('name') }}"
+          ownerRef: ${{ steps.application.output.entity.spec.owner }}
+          image: ${{ steps.application.output.entity.spec.settings.image }}
+          size: ${{ steps.application.output.entity.spec.settings.size }}
+          maxReplicas: ${{ steps.application.output.entity.spec.settings.maxReplicas }}
+          port: ${{ steps.application.output.entity.spec.settings.port }}
+          healthPath: ${{ steps.application.output.entity.spec.settings.healthPath }}
+          public: ${{ steps.application.output.entity.spec.settings.public }}
+          restart: run-${{ context.task.id | truncate(8, true, '') }}
+          domain: ${{ environment.parameters.domain or 'example.com' }}
+          component: "${{ (steps.application.output.entity.spec.dependencyOf or []) | first }}"
+    # Without scaffolder.defaultEnvironment.parameters.infraRepo in the config the run only shows the files.
+    - id: show
+      name: Show the files
+      if: ${{ not environment.parameters.infraRepo }}
+      action: debug:log
+      input:
+        message: No infrastructure repository is set, these files would go into a pull request
+        listWorkspace: with-contents
+    - id: pull-request
+      name: Open a pull request
+      if: ${{ environment.parameters.infraRepo }}
+      action: publish:github:pull-request
+      input:
+        repoUrl: ${{ environment.parameters.infraRepo }}
+        branchName: portal/restart-${{ steps.application.output.entity.spec.namespace }}-${{ steps.application.output.entity.spec.application }}-${{ context.task.id | truncate(8, true, '') }}
+        title: Restart ${{ steps.application.output.entity.spec.application }} in ${{ steps.application.output.entity.spec.namespace }}
+        description: |
+          ${{ parameters.reason }}
+
+          Requested by ${{ user.ref }} in the developer portal.
+  output:
+    links:
+      - title: Pull request
+        if: ${{ environment.parameters.infraRepo }}
+        url: ${{ steps['pull-request'].output.remoteUrl }}
+    text:
+      - title: What is next
+        content: |
+          After the merge new copies start, and the old ones stop only when the new ones are healthy.
+          The application also reads its secrets again.

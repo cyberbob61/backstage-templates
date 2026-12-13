@@ -19,6 +19,9 @@ spec:
     healthPath: ${{ values.healthPath | dump }}
     size: ${{ values.size }}
     maxReplicas: ${{ values.maxReplicas }}
+    {%- if values.restart %}
+    restart: "${{ values.restart }}"
+    {%- endif %}
   {%- if values.component %}
   dependencyOf:
     - ${{ values.component }}

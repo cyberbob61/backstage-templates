@@ -9,7 +9,7 @@ metadata:
     create-page/icon: kubernetes-autoscaler
 spec:
   owner: group:default/platform
-  type: kubernetes
+  type: change
   parameters:
     - title: Change
       required: [application]
@@ -70,6 +70,7 @@ spec:
           schedule: ${{ steps.application.output.entity.spec.settings.schedule }}
           timeZone: ${{ steps.application.output.entity.spec.settings.timeZone }}
           maxMinutes: ${{ steps.application.output.entity.spec.settings.maxMinutes }}
+          restart: ${{ steps.application.output.entity.spec.settings.restart }}
           domain: ${{ environment.parameters.domain or 'example.com' }}
           component: "${{ (steps.application.output.entity.spec.dependencyOf or []) | first }}"
     # Without scaffolder.defaultEnvironment.parameters.infraRepo in the config the run only shows the files.

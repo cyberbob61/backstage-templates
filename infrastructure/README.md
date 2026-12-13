@@ -9,7 +9,7 @@ Everything that people order in the developer portal. The portal opens a pull re
 | `modules` | The rules: encryption, backups, private access, tags, sizes |
 | `kubernetes/<environment>/<name>` | One folder per namespace, deployed by Argo CD |
 | `catalog` | Entities for the Backstage catalog: what exists, who owns it and which files it consists of |
-| `scripts` | Checks for pull requests and the clean-up of old previews |
+| `scripts` | Checks for pull requests the locks, and the clean-up of old previews and temporary access |
 
 ## Set up
 
@@ -21,13 +21,18 @@ Everything that people order in the developer portal. The portal opens a pull re
 6. Only for applications in ECS: create an ECS cluster and an Application Load Balancer with an HTTPS listener on port 443, point `*.<domain>` to it, and write their names and the domain into `ecs` in `aws/*/settings.tf`. A private registry such as `ghcr.io` also needs a secret with its login ([how to](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/private-auth.html)).
 7. Only for static websites and Lambda: the GitHub OIDC provider from step 3 must be in the same AWS account, their repositories use it to upload files and code.
 8. Register the clusters in Argo CD as `dev`, `prod` and `preview`, then apply `argocd/applications.yaml`. Put the label `platform/ingress: "true"` on the namespace of your ingress controller.
-9. Protect the `main` branch and require the Check workflow.
+9. Protect the `main` branch and require the Check workflow. Also require branches to be up to date, otherwise an old request can pass by a new lock.
+10. Only for temporary access to AWS: people must sign in through IAM Identity Center, and their permission set must allow `sts:AssumeRole` for `arn:aws:iam::*:role/*-temp-*`.
 
-Without steps 2 to 8 the portal can already open pull requests, but nothing is created.
+Without steps 2 to 8 and 10 the portal can already open pull requests, but nothing is created.
 
 ## Merge without waiting
 
 Small new resources in `dev` and `preview` can be merged automatically. `scripts/review.mjs` decides which ones are simple: only new files, only calls of the listed modules, no large sizes. Access to data, connected secrets, public websites, Lambda, ECS and changes of existing resources always wait for a person. Anyone who can open the portal can order for any team, so keep this in mind before you turn it on. The steps to turn it on are in `.github/workflows/auto-merge.yml`.
+
+## Lock an application
+
+The template "Lock deployments" adds a file `catalog/<environment>/lock-<application>.yaml`. While it is in `main`, the Check workflow refuses pull requests that change the files of this application. The lock does not stop the workflow of a Lambda function or changes of its secrets and access. Delete the file or use "Remove a resource" to unlock.
 
 ## Delete
 

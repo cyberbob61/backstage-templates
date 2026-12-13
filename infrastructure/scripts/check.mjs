@@ -18,6 +18,8 @@ for (const file of find('catalog/**/*.yaml')) {
   names.set(name, file);
   environments.set(name, text.match(/^ {2}environment: (\S+)$/m)?.[1]);
   for (const [, other] of text.matchAll(/^ {4}- resource:default\/(\S+)$/gm)) relations.push([file, name, other]);
+  const lastDay = text.match(/^ {2}lastDay: "(\S+)"$/m)?.[1];
+  if (lastDay && !(Date.parse(lastDay) < Date.now() + 14 * 86400e3)) problems.push(`${file}: temporary access is for 14 days at most`);
   const files = [...(text.match(/^ {2}files:\n((?: {4}- \S+\n?)+)/m)?.[1] ?? '').matchAll(/- (\S+)/g)].map(m => m[1]);
   if (!files.includes(file)) problems.push(`${file}: spec.files must list the file itself`);
   for (const f of files) {

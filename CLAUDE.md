@@ -10,6 +10,11 @@
 - `templates/change-application/files/<type>` is a copy of the `files` of the template that creates this type. Change both, the tests compare them. A new question of such a form goes into `settings` too.
 - Applications in ECS and Lambda have their own role, `service-access` only adds rights to it (output `role_name`). Their `spec.namespace` is `ecs-<environment>` or `lambda-<environment>` and only makes names unique.
 - `aws-lambda-api` writes two folders: `service` for a new repository and `infrastructure` for the pull request. Terraform creates the function with a stub, the workflow of the service replaces the code, so the module ignores changes of it. The workflow gets the name of the function from the name of the role: keep `<function>-deploy`.
+- `promote-application`, `restart-application` and `extend-preview` have no files of their own, they render the files of `change-application` and `preview-environment` with other values. A new question in those forms must be passed on there too.
+- Promotion finds the application in production by name: `app-<namespace>-prod-<name>` or `ecs-prod-<name>`. Version, port and command come from development, everything else from production.
+- A restart is a new mark in the manifest (`settings.restart`), so that Argo CD and Terraform do it. Never call a cluster from a template.
+- `temporary-access` limits the time in the trust policy and in the rights. The nightly clean-up only deletes the files, the access must end without it.
+- `scripts/locks.mjs` reads locks from the base branch, so a lock does nothing until it is merged.
 - A switch that nobody touched can be missing from the values. Write `"true" if values.x else "false"` in Terraform.
 - `dependsOn` and `dependencyOf` between resources are checked by `scripts/check.mjs`: both must exist and be in one environment.
 - `examples/resources.yaml` is the output of the tests. When entities change, copy the new ones from `tests/out`, restart the app and run the tests again.

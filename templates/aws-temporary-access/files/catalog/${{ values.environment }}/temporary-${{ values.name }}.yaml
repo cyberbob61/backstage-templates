@@ -1,0 +1,21 @@
+apiVersion: backstage.io/v1alpha1
+kind: Resource
+metadata:
+  name: temporary-${{ values.environment }}-${{ values.name }}
+  title: ${{ values.name }} (temporary access, ${{ values.environment }})
+  description: ${{ values.reason | dump }}
+  tags: [aws, access, temporary, ${{ values.environment }}]
+spec:
+  type: temporary-access
+  owner: ${{ values.ownerRef }}
+  environment: ${{ values.environment }}
+  person: ${{ values.person | dump }}
+  # scripts/expired.mjs deletes the files after this day.
+  lastDay: "${{ values.lastDay }}"
+  dependsOn:
+    {%- for reference in values.references %}
+    - ${{ reference }}
+    {%- endfor %}
+  files:
+    - aws/${{ values.environment }}/temporary-${{ values.name }}.tf
+    - catalog/${{ values.environment }}/temporary-${{ values.name }}.yaml

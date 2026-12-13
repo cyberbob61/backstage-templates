@@ -33,6 +33,12 @@ variable "application" {
   description = "Name of the application, its service account has the same name."
 }
 
+variable "until" {
+  type        = string
+  description = "The access ends at this time, for example 2030-01-31T23:59:59Z. Without it there is no end."
+  default     = null
+}
+
 variable "write" {
   type        = bool
   description = "Also change data, not only read it."

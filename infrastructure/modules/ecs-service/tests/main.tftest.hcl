@@ -72,3 +72,14 @@ run "longest_name" {
     error_message = "The name of a target group must fit into 32 characters"
   }
 }
+
+run "restart" {
+  command = plan
+  variables {
+    restart = "a1b2c3d4"
+  }
+  assert {
+    condition     = aws_ecs_service.this.force_new_deployment && aws_ecs_service.this.triggers.restart == "a1b2c3d4"
+    error_message = "A new value must start the copies again"
+  }
+}

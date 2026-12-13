@@ -53,6 +53,12 @@ variable "size" {
   }
 }
 
+variable "restart" {
+  type        = string
+  description = "Any new value starts all copies again."
+  default     = null
+}
+
 variable "max_replicas" {
   type    = number
   default = 3

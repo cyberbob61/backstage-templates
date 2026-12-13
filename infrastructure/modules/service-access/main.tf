@@ -34,6 +34,14 @@ data "aws_iam_policy_document" "this" {
         [statement.value.arn],
         contains(keys(local.nested), statement.value.type) ? ["${statement.value.arn}${local.nested[statement.value.type]}"] : [],
       )
+      dynamic "condition" {
+        for_each = var.until == null ? [] : [var.until]
+        content {
+          test     = "DateLessThan"
+          variable = "aws:CurrentTime"
+          values   = [condition.value]
+        }
+      }
     }
   }
 }
