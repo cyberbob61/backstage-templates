@@ -1,0 +1,167 @@
+apiVersion: scaffolder.backstage.io/v1beta3
+kind: Template
+metadata:
+  name: example-springboot-eks-template
+  title: Kubernetes - Java Spring Boot Web Service
+  description: A web service on Spring Boot in a new repository, running in Kubernetes
+  tags: [java, springboot, kustomize, aws, aws-app, eks, kubernetes]
+  annotations:
+    create-page/icon: kubernetes-deployment
+spec:
+  owner: group:default/platform
+  type: service
+  parameters:
+    - title: Component
+      required: [name, description, namespace, owner]
+      properties:
+        name:
+          title: Name
+          type: string
+          description: Small letters, digits and hyphens
+          pattern: ^[a-z][a-z0-9]*(-[a-z0-9]+)*$
+          minLength: 2
+          maxLength: 20
+          ui:placeholder: my-app
+          ui:autofocus: true
+        description:
+          title: Description
+          type: string
+          maxLength: 200
+          pattern: ^[^\\\r\n]+$
+        namespace:
+          title: k8s Namespace
+          type: string
+          description: A namespace from the catalog, it also defines the environment
+          ui:field: EntityPicker
+          ui:options:
+            allowArbitraryValues: false
+            catalogFilter:
+              kind: Resource
+              spec.type: kubernetes-namespace
+        owner:
+          title: Owner
+          type: string
+          description: The team that answers for it
+          ui:field: OwnerPicker
+          ui:options:
+            catalogFilter:
+              kind: Group
+  steps:
+    - id: namespace
+      name: Find the namespace
+      action: catalog:fetch
+      input:
+        entityRef: ${{ parameters.namespace }}
+    - id: code
+      name: Prepare the code
+      action: fetch:template
+      input:
+        url: ./new-service/java
+        targetPath: ./service
+        values: &values
+          name: ${{ parameters.name }}
+          description: ${{ parameters.description }}
+          environment: ${{ steps.namespace.output.entity.spec.environment }}
+          language: java
+          owner: ${{ parameters.owner | parseEntityRef | pick('name') }}
+          ownerRef: ${{ parameters.owner }}
+          image: ghcr.io/${{ (environment.parameters.infraRepo | parseRepoUrl).owner if environment.parameters.infraRepo else 'my-company' }}/${{ parameters.name }}:main
+          port: 8080
+          healthPath: /healthz
+          size: medium
+          maxReplicas: 3
+          component: component:default/${{ parameters.name }}
+          namespace: ${{ steps.namespace.output.entity.spec.namespace }}
+          directory: ${{ steps.namespace.output.entity.spec.directory }}
+          public: true
+          domain: ${{ environment.parameters.domain or 'example.com' }}
+    - id: common
+      name: Add the workflow and the catalog page
+      action: fetch:template
+      input:
+        url: ./new-service/common
+        targetPath: ./service
+        # The workflow has its own expressions in the same brackets.
+        copyWithoutTemplating: ['.github/workflows/*']
+        values:
+          name: ${{ parameters.name }}
+          description: ${{ parameters.description }}
+          language: java
+          owner: ${{ parameters.owner }}
+    - id: deploy
+      name: Add the folder for Kustomize
+      action: fetch:template
+      input:
+        url: ./shared/kustomize
+        targetPath: ./service
+        values: *values
+    - id: todo
+      name: List what is left to do
+      action: fetch:template
+      input:
+        url: ./shared/todo
+        targetPath: ./service
+        values:
+          todo:
+            - Move the manifests into deploy/ and let Argo CD read them from this repository
+    - id: files
+      name: Prepare the manifests
+      action: fetch:template
+      input:
+        url: ./deploy-application/files
+        targetPath: ./infrastructure
+        values: *values
+    # Without scaffolder.defaultEnvironment.parameters.infraRepo in the config the run only shows the files.
+    - id: show
+      name: Show the files
+      if: ${{ not environment.parameters.infraRepo }}
+      action: debug:log
+      input:
+        message: No infrastructure repository is set, the files from "infrastructure" would go into a pull request and "service" into a new repository
+        listWorkspace: with-contents
+    - id: publish
+      name: Create the repository
+      if: ${{ environment.parameters.infraRepo }}
+      action: publish:github
+      input:
+        repoUrl: ${{ (environment.parameters.infraRepo | parseRepoUrl).host }}?owner=${{ (environment.parameters.infraRepo | parseRepoUrl).owner }}&repo=${{ parameters.name }}
+        description: ${{ parameters.description }}
+        sourcePath: ./service
+        defaultBranch: main
+        repoVisibility: private
+        deleteBranchOnMerge: true
+        gitCommitMessage: Create the service from a template
+    - id: register
+      name: Add it to the catalog
+      if: ${{ environment.parameters.infraRepo }}
+      action: catalog:register
+      input:
+        repoContentsUrl: ${{ steps.publish.output.repoContentsUrl }}
+        catalogInfoPath: /catalog-info.yaml
+    - id: pull-request
+      name: Open a pull request
+      if: ${{ environment.parameters.infraRepo }}
+      action: publish:github:pull-request
+      input:
+        repoUrl: ${{ environment.parameters.infraRepo }}
+        sourcePath: ./infrastructure
+        branchName: portal/example-${{ parameters.name }}
+        title: Run ${{ parameters.name }} in Kubernetes
+        description: |
+          ${{ parameters.description }}
+
+          Requested by ${{ user.ref }} in the developer portal.
+  output:
+    links:
+      - title: Pull request
+        if: ${{ environment.parameters.infraRepo }}
+        url: ${{ steps['pull-request'].output.remoteUrl }}
+      - title: Repository
+        if: ${{ environment.parameters.infraRepo }}
+        url: ${{ steps.publish.output.remoteUrl }}
+    text:
+      - title: What is next
+        content: |
+          Merge the pull request after the first build in the new repository: it starts the image with the tag `main`.
+          What is left to do is in `TODO.md` of the new repository.
+          For the next versions use "Change an application".

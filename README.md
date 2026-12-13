@@ -26,6 +26,24 @@ Self-service templates for [Backstage](https://backstage.io). A developer fills 
 | Access to AWS resources | Lets an application use the chosen buckets, queues, tables and secrets without keys |
 | Remove a resource | A pull request that deletes everything the resource consists of |
 
+### The set of AWS Harmonix
+
+[AWS Harmonix](https://github.com/awslabs/harmonix) was an open platform on Backstage, its support has ended. The 24 templates below keep its names and ideas. The code is our own and needs neither GitLab nor the rest of that platform. This project is not affiliated with AWS.
+
+They are files `templates/<name>.yaml`. Some work, the others are a **starting point**: the form works, the files get your settings, and `TODO` marks what you have to write.
+
+| Template | State |
+|---|---|
+| Environment providers: basic, ECS Fargate, ECS EC2, ECS Fargate (Terraform), EKS, existing EKS cluster, serverless, Gen AI | Starting point: a Terraform folder with the account, the region and your settings. The network and the cluster are a TODO |
+| AWS Environment | Starting point: the environment and its providers in the catalog. Its Terraform settings and the choice in other forms are a TODO |
+| AWS S3 Bucket, AWS Secret | Work, the same modules as above with fewer questions. Rotation, an own key and access from other accounts are a TODO |
+| AWS RDS Database | PostgreSQL works. MySQL, MariaDB and Aurora are a TODO |
+| ECS: Node.js web app, microservice, Terraform web app, Python Flask, Java Spring Boot | Work: a repository and a service in ECS. The Node.js and Python code has no Express or Flask yet |
+| ECS and Kubernetes: Node.js with RDS | The app, the database and the access work. The connection in the code is a TODO |
+| Kubernetes: Python Flask, Java Spring Boot | Work, the manifests are in the infrastructure repository. The Helm and Kustomize folders are a TODO |
+| Serverless REST API (TypeScript) | Works, but the code is JavaScript. TypeScript and OpenAPI are a TODO |
+| Serverless Generative AI RAG Implementation | Starting point: the API and the bucket for documents. The answers of the model are a TODO |
+
 ![Order a bucket](docs/form.png)
 
 ## How it works
@@ -110,11 +128,15 @@ app:
         config:
           groups:
             - title: Services
-              filter: { spec.type: service }
+              filter: { $all: [{ spec.type: service }, { $not: { metadata.tags: { $contains: aws-app } } }] }
             - title: Kubernetes
               filter: { spec.type: { $in: [kubernetes, environment] } }
             - title: AWS
-              filter: { spec.type: aws }
+              filter: { spec.type: { $in: [aws, resource] } }
+            - title: AWS environments
+              filter: { spec.type: { $in: [aws-environment-provider, aws-environment] } }
+            - title: AWS example applications
+              filter: { metadata.tags: { $contains: aws-app } }
 ```
 
 ## Add your own template
@@ -125,7 +147,7 @@ Copy the closest folder in `templates`, change the form and the files, and add i
 node tests/run.mjs http://localhost:7007
 ```
 
-They fill in every form, check the result with Terraform and kubeconform, build the images, and try to get forbidden changes past the automatic merge. Nothing is published.
+They fill in every form, the 24 from Harmonix included, check the result with Terraform and kubeconform, build the images, and try to get forbidden changes past the automatic merge. Nothing is published.
 
 ## License
 

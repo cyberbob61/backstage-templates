@@ -1,0 +1,3 @@
+image: ${{ values.image }}
+port: 8080
+# TODO: size, number of copies and address, with values-dev.yaml and values-prod.yaml.

@@ -1,0 +1,16 @@
+apiVersion: backstage.io/v1alpha1
+kind: Resource
+metadata:
+  name: provider-${{ values.name }}
+  title: ${{ values.name }} (${{ values.kind }} environment provider)
+  description: ${{ values.description | dump }}
+  tags: [aws, environment-provider]
+spec:
+  type: aws-environment-provider
+  owner: ${{ values.ownerRef }}
+  provider: ${{ values.kind }}
+  region: ${{ values.region }}
+  account: ${{ values.account | dump }}
+  files:
+    - platform/${{ values.name }}/main.tf
+    - catalog/platform/provider-${{ values.name }}.yaml

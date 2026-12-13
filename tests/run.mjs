@@ -3,7 +3,7 @@
 // infrastructure/catalog/dev/namespace-demo.yaml and examples/resources.yaml are registered.
 // Usage: node tests/run.mjs [http://localhost:7008]
 import { execFileSync } from 'node:child_process';
-import { cpSync, globSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, globSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 
 const base = process.argv[2] ?? 'http://localhost:7008';
@@ -58,9 +58,41 @@ const cases = [
   ['remove-resource', { resource: demo, reason: 'Not needed', confirm: 'delete' }, join(out, 'removed')],
 ];
 
+// The set of AWS Harmonix: one file per template, the skeletons are shared with the other templates.
+const region = { prefix: 'acme', description, account: '123456789012', region: 'eu-central-1', owner };
+const clusterAdminRole = 'arn:aws:iam::123456789012:role/admins';
+const cidr = '10.20.0.0/16';
+for (const [name, values] of [
+  ['aws-basic-environment-provider', { name: 'basic-dev' }],
+  ['aws-ecs-environment-provider', { name: 'ecs-dev', cidr, role: 'arn:aws:iam::123456789012:role/platform' }],
+  ['aws-ecs-ec2-environment-provider', { name: 'ecs-ec2-dev', cidr, instanceType: 't3.medium', maxCapacity: 3 }],
+  ['aws-tf-ecs-environment-provider', { name: 'ecs-tf-dev', cidr, albName: 'acme-dev' }],
+  ['aws-eks-environment-provider', { name: 'eks-dev', cidr, nodeType: 'auto', apiAccess: 'private', clusterAdminRole }],
+  ['aws-eks-environment-existing-cluster-provider', { name: 'eks-old', clusterName: 'main', clusterAdminRole }],
+  ['aws-serverless-environment-provider', { name: 'serverless-dev', cidr }],
+  ['aws-gen-ai-environment-provider', { name: 'gen-ai-dev', cidr }],
+]) cases.push([name, { ...region, ...values }, repo]);
+cases.push(
+  ['aws-environment', { name: 'Test in Europe', shortName: 'test-eu', description, owner, environmentType: 'non-prod', providers: ['resource:default/provider-ecs-dev', 'resource:default/provider-eks-dev'] }, repo],
+  ['aws-environment', { name: 'Production in Asia', shortName: 'prod-asia', description, owner, environmentType: 'prod', approval: true, providers: ['resource:default/provider-basic-dev'] }, repo],
+  ['aws-s3-resource', { name: 'hx-files', description, environment: 'dev', owner }, repo],
+  ['aws-secretsmanager-resource', { name: 'hx-keys', description, environment: 'dev', owner }, repo],
+);
+for (const engine of ['postgresql', 'mysql', 'mariadb', 'aurora_postgresql', 'aurora_mysql']) {
+  cases.push(['aws-rds-resource', { name: `hx-${engine.replace('_', '-')}`, description, environment: 'dev', owner, engine, size: 'small' }, repo]);
+}
+const ecsExamples = ['example-nodejs', 'example-nodejs-microservice', 'example-nodejs-rds', 'example-tf-nodejs', 'example-python-flask', 'example-springboot'];
+const eksExamples = ['example-python-flask-eks', 'example-springboot-eks', 'example-eks-nodejs-rds-helm', 'example-eks-nodejs-rds-kustomize'];
+const lambdaExamples = ['example-serverless-rest-api', 'aws-gen-ai-rag'];
+const examplesFolders = [...ecsExamples, ...eksExamples, ...lambdaExamples];
+examplesFolders.forEach((name, i) => cases.push([name, { name: `hx-app-${i}`, description, owner, ...(eksExamples.includes(name) ? { namespace: demo } : { environment: 'dev' }) }, join(out, name)]));
+
+const templates = join(root, 'templates');
 for (const [name, values, folder] of cases) {
-  const dir = join(root, 'templates', name);
-  const template = await (await fetch(`${base}/api/catalog/entities/by-name/template/default/${name}`, { headers })).json();
+  const single = existsSync(join(templates, `${name}.yaml`));
+  const dir = single ? templates : join(templates, name);
+  const entity = single ? readFileSync(join(templates, `${name}.yaml`), 'utf8').match(/^ {2}name: (\S+)$/m)[1] : name;
+  const template = await (await fetch(`${base}/api/catalog/entities/by-name/template/default/${entity}`, { headers })).json();
   const directoryContents = globSync('**/*', { cwd: dir, dot: true })
     .concat(globSync('**/.*', { cwd: dir }), globSync('**/.github/**/*', { cwd: dir }))
     .filter((f, i, all) => all.indexOf(f) === i && statSync(join(dir, f)).isFile())
@@ -82,8 +114,8 @@ for (const [name, values, folder] of cases) {
   console.log(`made  ${name} ${values.name ?? ''}: ${body.directoryContents.length} files`);
 }
 
-// "API on Lambda" makes two folders: the code for a new repository and the files for the infrastructure.
-for (const name of ['prices-node', 'search-python', 'prices-prod']) cpSync(join(out, name, 'infrastructure'), repo, { recursive: true });
+// "API on Lambda" and the examples make two folders: the code for a new repository and the files for the infrastructure.
+for (const name of ['prices-node', 'search-python', 'prices-prod', ...examplesFolders]) cpSync(join(out, name, 'infrastructure'), repo, { recursive: true });
 
 const text = (...f) => readFileSync(join(out, ...f), 'utf8');
 // The catalog of the app has the applications from examples/, they must be the ones made here.
@@ -100,7 +132,7 @@ const changed = text('changed', 'kubernetes/dev/demo/orders-api.yaml');
 if (!changed.includes('orders:1.5.0') || !changed.includes('memory: &memory 1Gi')) throw new Error('"Change an application" lost the new values');
 
 // Workflows and code may contain these on purpose.
-const made = globSync(['infrastructure/{aws,catalog,kubernetes}/**/*.{tf,yaml}', 'orders-*/{*.yaml,*.xml,README.md,package.json}', '*/service/{*.yaml,README.md,package.json}'], { cwd: out });
+const made = globSync(['infrastructure/{aws,platform,catalog,kubernetes}/**/*.{tf,yaml}', 'orders-*/{*.yaml,*.xml,README.md,package.json}', '*/service/{*.yaml,*.md,*.xml,package.json,deploy/**/*.yaml}'], { cwd: out });
 const unfinished = made.filter(f => /\{%|\$\{\{|\[object|undefined/.test(readFileSync(join(out, f), 'utf8')));
 if (unfinished.length) throw new Error(`Not filled in: ${unfinished}`);
 
@@ -110,13 +142,20 @@ const run = (title, command, args, cwd = repo) => {
 };
 run('catalog', process.execPath, ['scripts/check.mjs']);
 run('manifests', 'docker', ['run', '--rm', '-v', `${repo}:/w`, '-w', '/w', 'ghcr.io/yannh/kubeconform:v0.8.0', '-strict', '-schema-location', 'default', '-schema-location', 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json', 'kubernetes', 'argocd']);
-run('terraform fmt', 'terraform', ['fmt', '-check', '-recursive', 'aws']);
+run('terraform fmt', 'terraform', ['fmt', '-check', '-recursive']);
 for (const env of ['dev', 'prod']) {
   run(`terraform ${env}`, 'terraform', ['init', '-backend=false', '-input=false'], join(repo, 'aws', env));
   run(`terraform validate ${env}`, 'terraform', ['validate'], join(repo, 'aws', env));
 }
+for (const dir of globSync('platform/*', { cwd: repo })) {
+  run(`terraform ${dir}`, 'terraform', ['init', '-backend=false', '-input=false'], join(repo, dir));
+  run(`terraform validate ${dir}`, 'terraform', ['validate'], join(repo, dir));
+}
 run('automatic merge', process.execPath, ['--test', join(root, 'tests/scripts.test.mjs')], root);
-const code = { 'prices-node': ['node:24-alpine', 'npm', 'test'], 'search-python': ['python:3.14-slim', 'python', '-m', 'unittest'] };
+const code = { 'prices-node': ['node:24-alpine', 'npm', 'test'], 'search-python': ['python:3.14-slim', 'python', '-m', 'unittest'], 'aws-gen-ai-rag': ['python:3.14-slim', 'python', '-m', 'unittest'] };
 for (const [name, command] of Object.entries(code)) run(`code ${name}`, 'docker', ['run', '--rm', '-v', `${join(out, name, 'service')}:/w:ro`, '-w', '/w', '-e', 'PYTHONDONTWRITEBYTECODE=1', ...command]);
 for (const language of ['node', 'python', 'java']) run(`image ${language}`, 'docker', ['build', '-q', '-t', `backstage-templates-test-${language}`, '.'], join(out, `orders-${language}`));
+const chart = join(out, 'example-eks-nodejs-rds-helm/service/deploy');
+run('chart', 'docker', ['run', '--rm', '-v', `${chart}:/w:ro`, 'alpine/helm:3.19.0', 'lint', '/w/chart']);
+run('kustomize', 'docker', ['run', '--rm', '-v', `${join(out, 'example-python-flask-eks/service/deploy')}:/w:ro`, 'registry.k8s.io/kustomize/kustomize:v5.7.1', 'build', '/w/overlays/dev']);
 console.log('OK');

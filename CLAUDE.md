@@ -2,6 +2,8 @@
 
 `templates/<name>/template.yaml` is the form and the steps, `files/` next to it is what a run writes. `infrastructure/` is a starter repository that people copy and that receives the pull requests.
 
+- The 24 templates with the names of AWS Harmonix are single files `templates/<name>.yaml`, so that they can use `./<template>/files` of the others and `./shared`. `metadata.name` is the name from Harmonix and sometimes differs from the file. What has no implementation is marked with `TODO` in the files a run writes, and the description or the README says so. Do not remove such a note before the thing works.
+- The examples reuse `new-service`, `deploy-application`, `aws-ecs-service`, `aws-lambda-api`, `aws-postgresql` and `aws-access`. A new value in one of those `files` must be added to the examples too.
 - A form asks only what a developer knows: name, purpose, environment, size. Encryption, backups, access and tags belong to `infrastructure/modules`.
 - Every resource writes a `kind: Resource` entity into `catalog/`, and `spec.files` lists all its files including the entity. "Remove a resource" deletes exactly that list.
 - Templates that start from something existing (access, secrets, changes) read its entity with `catalog:fetch`. AWS entities have `spec.module`, the name in Terraform. Applications have `spec.application`, `namespace`, `directory` and `settings`, the answers of their form.

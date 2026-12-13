@@ -1,0 +1,113 @@
+apiVersion: scaffolder.backstage.io/v1beta3
+kind: Template
+metadata:
+  name: aws-environment
+  title: AWS Environment
+  description: Puts providers together into an environment for applications. A starting point with TODO
+  tags: [aws, aws-environment, environment]
+  annotations:
+    create-page/icon: aws-environment
+spec:
+  owner: group:default/platform
+  type: aws-environment
+  parameters:
+    - title: Environment
+      required: [name, shortName, description, owner]
+      properties:
+        name:
+          title: Name
+          type: string
+          description: As people see it
+          maxLength: 60
+          pattern: ^[^\\\r\n]+$
+          ui:autofocus: true
+          ui:placeholder: Test in Europe
+        shortName:
+          title: Short Name
+          type: string
+          description: Goes into the names of resources. The names dev and prod are taken
+          pattern: ^(?!(dev|prod)$)[a-z][a-z0-9]*(-[a-z0-9]+)*$
+          minLength: 2
+          maxLength: 12
+          ui:placeholder: test-eu
+        description:
+          title: Description
+          type: string
+          maxLength: 200
+          pattern: ^[^\\\r\n]+$
+        owner:
+          title: Owner
+          type: string
+          description: The team that answers for it
+          ui:field: OwnerPicker
+          ui:options:
+            catalogFilter:
+              kind: Group
+    - title: Type and providers
+      required: [environmentType, providers]
+      properties:
+        environmentType:
+          title: Select the environment type
+          type: string
+          enum: [non-prod, prod]
+          enumNames: [Not production, Production]
+          default: non-prod
+        approval:
+          title: Deployment requires approval
+          type: boolean
+          default: false
+        providers:
+          title: Providers
+          type: array
+          description: Accounts, networks and clusters that this environment uses
+          items:
+            type: string
+          ui:field: MultiEntityPicker
+          ui:options:
+            allowArbitraryValues: false
+            catalogFilter:
+              kind: Resource
+              spec.type: aws-environment-provider
+  steps:
+    - id: files
+      name: Prepare the files
+      action: fetch:template
+      input:
+        url: ./shared/environment
+        values:
+          name: ${{ parameters.shortName }}
+          title: ${{ parameters.name }}
+          description: ${{ parameters.description }}
+          ownerRef: ${{ parameters.owner }}
+          type: ${{ parameters.environmentType }}
+          approval: ${{ parameters.approval }}
+          providers: ${{ parameters.providers }}
+    # Without scaffolder.defaultEnvironment.parameters.infraRepo in the config the run only shows the files.
+    - id: show
+      name: Show the files
+      if: ${{ not environment.parameters.infraRepo }}
+      action: debug:log
+      input:
+        message: No infrastructure repository is set, these files would go into a pull request
+        listWorkspace: with-contents
+    - id: pull-request
+      name: Open a pull request
+      if: ${{ environment.parameters.infraRepo }}
+      action: publish:github:pull-request
+      input:
+        repoUrl: ${{ environment.parameters.infraRepo }}
+        branchName: portal/environment-${{ parameters.shortName }}
+        title: Add environment ${{ parameters.shortName }}
+        description: |
+          ${{ parameters.description }}
+
+          Requested by ${{ user.ref }} in the developer portal.
+  output:
+    links:
+      - title: Pull request
+        if: ${{ environment.parameters.infraRepo }}
+        url: ${{ steps['pull-request'].output.remoteUrl }}
+    text:
+      - title: What is next
+        content: |
+          This is a starting point: the environment appears in the catalog, the rest is in the TODO comments of `aws/${{ parameters.shortName }}/settings.tf`.

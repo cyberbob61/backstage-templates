@@ -28,9 +28,9 @@ for (const file of find('catalog/**/*.yaml')) {
 }
 for (const [file, name, other] of relations) {
   if (!names.has(other)) problems.push(`${file}: needs ${other}, which is not here. Remove this resource first.`);
-  else if (environments.get(name) !== environments.get(other)) problems.push(`${file}: ${other} is in another environment`);
+  else if (environments.get(name) && environments.get(other) && environments.get(name) !== environments.get(other)) problems.push(`${file}: ${other} is in another environment`);
 }
-for (const file of find('aws/*/*.tf').filter(f => !f.endsWith('/settings.tf')).concat(find('kubernetes/**/*.yaml'))) {
+for (const file of find('aws/*/*.tf').filter(f => !f.endsWith('/settings.tf')).concat(find('platform/*/*.tf'), find('kubernetes/**/*.yaml'))) {
   if (!known.has(file)) problems.push(`${file}: not listed in any file of catalog/`);
   const folder = file.split('/').slice(0, 3).join('/');
   if (file.startsWith('kubernetes/') && !existsSync(join(root, folder, 'namespace.yaml'))) {

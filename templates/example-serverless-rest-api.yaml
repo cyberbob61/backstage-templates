@@ -1,0 +1,142 @@
+apiVersion: scaffolder.backstage.io/v1beta3
+kind: Template
+metadata:
+  name: example-serverless-rest-api-ts-template
+  title: Serverless REST API (TypeScript)
+  description: A REST API on Lambda in a new repository. The code starts in JavaScript
+  tags: [rest, openapi, typescript, apigateway, serverless, aws, aws-app]
+  annotations:
+    create-page/icon: aws-lambda
+spec:
+  owner: group:default/platform
+  type: service
+  parameters:
+    - title: Component
+      required: [name, description, environment, owner]
+      properties:
+        name:
+          title: Name
+          type: string
+          description: Small letters, digits and hyphens
+          pattern: ^[a-z][a-z0-9]*(-[a-z0-9]+)*$
+          minLength: 2
+          maxLength: 20
+          ui:placeholder: my-api
+          ui:autofocus: true
+        description:
+          title: Description
+          type: string
+          maxLength: 200
+          pattern: ^[^\\\r\n]+$
+        # TODO: choose from the environments made with "AWS Environment".
+        environment:
+          title: AWS Environment
+          type: string
+          enum: [dev, prod]
+          enumNames: [Development, Production]
+          default: dev
+        owner:
+          title: Owner
+          type: string
+          description: The team that answers for it
+          ui:field: OwnerPicker
+          ui:options:
+            catalogFilter:
+              kind: Group
+  steps:
+    - id: code
+      name: Prepare the code
+      action: fetch:template
+      input:
+        url: ./aws-lambda-api/node
+        targetPath: ./service
+        # The workflow has its own expressions in the same brackets.
+        copyWithoutTemplating: ['.github/workflows/*']
+        values: &values
+          name: ${{ parameters.name }}
+          description: ${{ parameters.description }}
+          environment: ${{ parameters.environment }}
+          language: node
+          size: small
+          owner: ${{ parameters.owner | parseEntityRef | pick('name') }}
+          ownerRef: ${{ parameters.owner }}
+          repository: ${{ (environment.parameters.infraRepo | parseRepoUrl).owner if environment.parameters.infraRepo else 'my-company' }}/${{ parameters.name }}
+          component: component:default/${{ parameters.name }}
+    - id: common
+      name: Add the catalog page
+      action: fetch:template
+      input:
+        url: ./aws-lambda-api/common
+        targetPath: ./service
+        values: *values
+    - id: todo
+      name: List what is left to do
+      action: fetch:template
+      input:
+        url: ./shared/todo
+        targetPath: ./service
+        values:
+          todo:
+            - Move the code to TypeScript
+            - Describe the API in OpenAPI and add it to the catalog
+    - id: files
+      name: Prepare the function
+      action: fetch:template
+      input:
+        url: ./aws-lambda-api/files
+        targetPath: ./infrastructure
+        values: *values
+    # Without scaffolder.defaultEnvironment.parameters.infraRepo in the config the run only shows the files.
+    - id: show
+      name: Show the files
+      if: ${{ not environment.parameters.infraRepo }}
+      action: debug:log
+      input:
+        message: No infrastructure repository is set, the files from "infrastructure" would go into a pull request and "service" into a new repository
+        listWorkspace: with-contents
+    - id: publish
+      name: Create the repository
+      if: ${{ environment.parameters.infraRepo }}
+      action: publish:github
+      input:
+        repoUrl: ${{ (environment.parameters.infraRepo | parseRepoUrl).host }}?owner=${{ (environment.parameters.infraRepo | parseRepoUrl).owner }}&repo=${{ parameters.name }}
+        description: ${{ parameters.description }}
+        sourcePath: ./service
+        defaultBranch: main
+        repoVisibility: private
+        deleteBranchOnMerge: true
+        gitCommitMessage: Create the service from a template
+    - id: register
+      name: Add it to the catalog
+      if: ${{ environment.parameters.infraRepo }}
+      action: catalog:register
+      input:
+        repoContentsUrl: ${{ steps.publish.output.repoContentsUrl }}
+        catalogInfoPath: /catalog-info.yaml
+    - id: pull-request
+      name: Open a pull request
+      if: ${{ environment.parameters.infraRepo }}
+      action: publish:github:pull-request
+      input:
+        repoUrl: ${{ environment.parameters.infraRepo }}
+        sourcePath: ./infrastructure
+        branchName: portal/example-${{ parameters.name }}
+        title: Add Serverless REST API (TypeScript) ${{ parameters.name }}
+        description: |
+          ${{ parameters.description }}
+
+          Requested by ${{ user.ref }} in the developer portal.
+  output:
+    links:
+      - title: Pull request
+        if: ${{ environment.parameters.infraRepo }}
+        url: ${{ steps['pull-request'].output.remoteUrl }}
+      - title: Repository
+        if: ${{ environment.parameters.infraRepo }}
+        url: ${{ steps.publish.output.remoteUrl }}
+    text:
+      - title: What is next
+        content: |
+          The API is open to everybody on the internet, so a person checks this request. After the merge Terraform shows `address` and `deploy_role`.
+          Put `deploy_role` into the variable `AWS_DEPLOY_ROLE_${{ parameters.environment | upper }}` of the new repository, then its workflow updates the code.
+          What is left to do is in `TODO.md` of the new repository.

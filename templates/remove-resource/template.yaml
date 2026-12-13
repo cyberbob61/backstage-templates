@@ -67,4 +67,5 @@ spec:
           After the merge the resource is deleted and leaves the catalog.
           - An S3 bucket must be empty.
           - A database leaves a last snapshot. In production its protection must be turned off first.
+          - For an environment or its provider run `terraform destroy` in its folder before the merge.
           - A namespace can be removed only after its applications, and a resource only after the access to it.

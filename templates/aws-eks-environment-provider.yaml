@@ -1,0 +1,139 @@
+apiVersion: scaffolder.backstage.io/v1beta3
+kind: Template
+metadata:
+  name: aws-eks-environment-provider
+  title: AWS EKS Environment Provider
+  description: A network and a new Kubernetes cluster. A starting point with TODO
+  tags: [aws, environment-provider, eks]
+  annotations:
+    create-page/icon: kubernetes-deployment
+spec:
+  owner: group:default/platform
+  type: aws-environment-provider
+  parameters:
+    - title: Environment provider
+      required: [name, prefix, description, owner]
+      properties:
+        name:
+          title: Name
+          type: string
+          description: Small letters, digits and hyphens
+          pattern: ^[a-z][a-z0-9]*(-[a-z0-9]+)*$
+          minLength: 2
+          maxLength: 20
+          ui:placeholder: platform-dev
+          ui:autofocus: true
+        prefix:
+          title: Prefix
+          type: string
+          description: Goes first in the names, for example the company or the product
+          pattern: ^[a-z][a-z0-9-]{1,11}$
+        description:
+          title: Description
+          type: string
+          maxLength: 200
+          pattern: ^[^\\\r\n]+$
+        owner:
+          title: Owner
+          type: string
+          description: The team that answers for it
+          ui:field: OwnerPicker
+          ui:options:
+            catalogFilter:
+              kind: Group
+    - title: AWS
+      required: [account, region, cidr, nodeType, apiAccess, clusterAdminRole]
+      properties:
+        account:
+          title: AWS Account number
+          type: string
+          pattern: ^[0-9]{12}$
+        region:
+          title: AWS Region
+          type: string
+          enum: [eu-central-1, eu-west-1, eu-west-3, eu-north-1, us-east-1, us-east-2, us-west-2, ap-southeast-1, ap-northeast-1]
+          default: eu-central-1
+        role:
+          title: Environment Role ARN
+          type: string
+          description: Optional, the role that creates the resources in this account
+          pattern: ^arn:aws[a-z-]*:iam::[0-9]{12}:role/[A-Za-z0-9_+=,.@/-]+$
+        cidr:
+          title: CIDR
+          type: string
+          description: Addresses of the new network
+          default: 10.0.0.0/16
+          pattern: ^[0-9.]+/(1[6-9]|2[0-4])$
+        nodeType:
+          title: Worker Node Type
+          type: string
+          enum: [auto, managed, fargate]
+          enumNames: [EKS Auto Mode, Managed node group, Fargate]
+          default: auto
+        apiAccess:
+          title: Kubernetes API server endpoint access
+          type: string
+          enum: [private, public_and_private]
+          enumNames: [Private, Public and private]
+          default: private
+        clusterAdminRole:
+          title: Cluster Admin IAM Role ARN
+          type: string
+          pattern: ^arn:aws[a-z-]*:iam::[0-9]{12}:role/[A-Za-z0-9_+=,.@/-]+$
+  steps:
+    - id: files
+      name: Prepare the files
+      action: fetch:template
+      input:
+        url: ./shared/provider
+        values:
+          name: ${{ parameters.name }}
+          prefix: ${{ parameters.prefix }}
+          description: ${{ parameters.description }}
+          owner: ${{ parameters.owner | parseEntityRef | pick('name') }}
+          ownerRef: ${{ parameters.owner }}
+          account: ${{ parameters.account }}
+          region: ${{ parameters.region }}
+          role: ${{ parameters.role }}
+          kind: eks
+          settings:
+            cidr: ${{ parameters.cidr }}
+            nodeType: ${{ parameters.nodeType }}
+            apiAccess: ${{ parameters.apiAccess }}
+            clusterAdminRole: ${{ parameters.clusterAdminRole }}
+          todo:
+            - a network with public and private subnets in two or three zones, tagged Name = local.name, the private ones also Tier = private
+            - an EKS cluster called local.name with the chosen nodes and access to its API
+            - an access entry for the administrators
+            - Pod Identity Agent, External Secrets Operator, an ingress controller and cert-manager
+            - register the cluster in Argo CD
+    # Without scaffolder.defaultEnvironment.parameters.infraRepo in the config the run only shows the files.
+    - id: show
+      name: Show the files
+      if: ${{ not environment.parameters.infraRepo }}
+      action: debug:log
+      input:
+        message: No infrastructure repository is set, these files would go into a pull request
+        listWorkspace: with-contents
+    - id: pull-request
+      name: Open a pull request
+      if: ${{ environment.parameters.infraRepo }}
+      action: publish:github:pull-request
+      input:
+        repoUrl: ${{ environment.parameters.infraRepo }}
+        branchName: portal/provider-${{ parameters.name }}
+        title: Add AWS EKS Environment Provider ${{ parameters.name }}
+        description: |
+          ${{ parameters.description }}
+
+          Requested by ${{ user.ref }} in the developer portal.
+  output:
+    links:
+      - title: Pull request
+        if: ${{ environment.parameters.infraRepo }}
+        url: ${{ steps['pull-request'].output.remoteUrl }}
+    text:
+      - title: What is next
+        content: |
+          This is a starting point: the Terraform file has your settings and a list of TODO, nothing is created in AWS yet.
+          When the network and the cluster are ready, use the provider in "AWS Environment".

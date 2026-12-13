@@ -25,3 +25,28 @@ spec:
     - ./templates/aws-secret/template.yaml
     - ./templates/aws-access/template.yaml
     - ./templates/remove-resource/template.yaml
+    # The same set as in AWS Harmonix, see README.
+    - ./templates/aws-basic-environment-provider.yaml
+    - ./templates/aws-ecs-environment-provider.yaml
+    - ./templates/aws-ecs-ec2-environment-provider.yaml
+    - ./templates/aws-tf-ecs-environment-provider.yaml
+    - ./templates/aws-eks-environment-provider.yaml
+    - ./templates/aws-eks-environment-existing-cluster-provider.yaml
+    - ./templates/aws-serverless-environment-provider.yaml
+    - ./templates/aws-gen-ai-environment-provider.yaml
+    - ./templates/aws-environment.yaml
+    - ./templates/aws-s3-resource.yaml
+    - ./templates/aws-secretsmanager-resource.yaml
+    - ./templates/aws-rds-resource.yaml
+    - ./templates/example-nodejs.yaml
+    - ./templates/example-nodejs-microservice.yaml
+    - ./templates/example-nodejs-rds.yaml
+    - ./templates/example-tf-nodejs.yaml
+    - ./templates/example-python-flask.yaml
+    - ./templates/example-springboot.yaml
+    - ./templates/example-python-flask-eks.yaml
+    - ./templates/example-springboot-eks.yaml
+    - ./templates/example-eks-nodejs-rds-helm.yaml
+    - ./templates/example-eks-nodejs-rds-kustomize.yaml
+    - ./templates/example-serverless-rest-api.yaml
+    - ./templates/aws-gen-ai-rag.yaml

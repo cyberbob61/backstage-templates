@@ -1,0 +1,89 @@
+apiVersion: scaffolder.backstage.io/v1beta3
+kind: Template
+metadata:
+  name: aws-s3
+  title: AWS S3 Bucket
+  description: Private encrypted storage for files
+  tags: [aws, aws-resource, s3]
+  annotations:
+    create-page/icon: aws-s3
+spec:
+  owner: group:default/platform
+  type: resource
+  parameters:
+    - title: Resource
+      required: [name, description, environment, owner]
+      properties:
+        name:
+          title: Name
+          type: string
+          description: Small letters, digits and hyphens
+          pattern: ^[a-z][a-z0-9]*(-[a-z0-9]+)*$
+          minLength: 2
+          maxLength: 30
+          ui:placeholder: orders
+          ui:autofocus: true
+        description:
+          title: Description
+          type: string
+          maxLength: 200
+          pattern: ^[^\\\r\n]+$
+        # TODO: choose from the environments made with "AWS Environment".
+        environment:
+          title: AWS Environment
+          type: string
+          enum: [dev, prod]
+          enumNames: [Development, Production]
+          default: dev
+        owner:
+          title: Owner
+          type: string
+          description: The team that answers for it
+          ui:field: OwnerPicker
+          ui:options:
+            catalogFilter:
+              kind: Group
+  steps:
+    - id: files
+      name: Prepare the files
+      action: fetch:template
+      input:
+        url: ./aws-s3-bucket/files
+        values:
+          name: ${{ parameters.name }}
+          description: ${{ parameters.description }}
+          environment: ${{ parameters.environment }}
+          owner: ${{ parameters.owner | parseEntityRef | pick('name') }}
+          ownerRef: ${{ parameters.owner }}
+          versioning: true
+          expireDays: 0
+    # Without scaffolder.defaultEnvironment.parameters.infraRepo in the config the run only shows the files.
+    - id: show
+      name: Show the files
+      if: ${{ not environment.parameters.infraRepo }}
+      action: debug:log
+      input:
+        message: No infrastructure repository is set, these files would go into a pull request
+        listWorkspace: with-contents
+    - id: pull-request
+      name: Open a pull request
+      if: ${{ environment.parameters.infraRepo }}
+      action: publish:github:pull-request
+      input:
+        repoUrl: ${{ environment.parameters.infraRepo }}
+        branchName: portal/s3-${{ parameters.environment }}-${{ parameters.name }}
+        title: Add AWS S3 Bucket ${{ parameters.name }} to ${{ parameters.environment }}
+        description: |
+          ${{ parameters.description }}
+
+          Requested by ${{ user.ref }} in the developer portal.
+  output:
+    links:
+      - title: Pull request
+        if: ${{ environment.parameters.infraRepo }}
+        url: ${{ steps['pull-request'].output.remoteUrl }}
+    text:
+      - title: What is next
+        content: |
+          After the merge Terraform creates the bucket. To let an application use it, order "Access to AWS resources".
+          The template "S3 bucket" makes the same bucket and has more settings.

@@ -5,6 +5,7 @@ Everything that people order in the developer portal. The portal opens a pull re
 | Folder | What is inside |
 |---|---|
 | `aws/<environment>` | One file per resource. Each one calls a module with a few values |
+| `platform/<name>` | Networks and clusters, each with its own Terraform state. A starting point with TODO, the workflows do not run it |
 | `modules` | The rules: encryption, backups, private access, tags, sizes |
 | `kubernetes/<environment>/<name>` | One folder per namespace, deployed by Argo CD |
 | `catalog` | Entities for the Backstage catalog: what exists, who owns it and which files it consists of |
@@ -34,4 +35,5 @@ Use the template "Remove a resource". It deletes the files of the resource in a 
 
 - An S3 bucket must be empty.
 - A database leaves a last snapshot. In `prod` turn off `deletion_protection` in AWS first.
+- For a provider or an environment run `terraform destroy` in its folder first: without the folder Terraform does not know what to delete.
 - A namespace can be removed only after its applications, and a resource only after the access to it. The checks say what to remove first.

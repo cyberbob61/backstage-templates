@@ -1,0 +1,19 @@
+apiVersion: backstage.io/v1alpha1
+kind: Resource
+metadata:
+  name: environment-${{ values.name }}
+  title: ${{ values.title | dump }}
+  description: ${{ values.description | dump }}
+  tags: [aws, environment, ${{ values.type }}]
+spec:
+  type: aws-environment
+  owner: ${{ values.ownerRef }}
+  environmentType: ${{ values.type }}
+  deploymentRequiresApproval: ${{ "true" if values.approval else "false" }}
+  dependsOn:
+    {%- for provider in values.providers %}
+    - ${{ provider }}
+    {%- endfor %}
+  files:
+    - aws/${{ values.name }}/settings.tf
+    - catalog/platform/environment-${{ values.name }}.yaml
